@@ -1,0 +1,384 @@
+<title>旅行推銷員路線計算</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+/* Layout: 控制列在上；左邊是對稱城市圖（城市排成圓形、兩兩都有路），右邊依序是「這一步」「計算過程」「補充」三張卡片 */
+:root {
+  --bg: #f6f4f0;
+  --panel: #ece8e1;
+  --card: #ffffff;
+  --ink: #2a2623;
+  --muted: #6b625b;
+  --line: #d3ccc2;
+  --rust: #b5472a;
+  --teal: #2f7571;
+  --on-accent: #ffffff;
+  --hi: #f6e3dc;
+  --font: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Heiti TC", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #171412; --panel: #24201d; --card: #1e1a17; --ink: #efe8e0; --muted: #a99e94;
+    --line: #3b3530; --rust: #e0774f; --teal: #3f9a93; --on-accent: #1a1411; --hi: #3a2620;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #171412; --panel: #24201d; --card: #1e1a17; --ink: #efe8e0; --muted: #a99e94;
+  --line: #3b3530; --rust: #e0774f; --teal: #3f9a93; --on-accent: #1a1411; --hi: #3a2620;
+  color-scheme: dark;
+}
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 15px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 24px 40px;
+}
+main { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+h1 { font-size: clamp(22px, 4vw, 30px); line-height: 1.25; margin: 0; text-wrap: balance; }
+h2 { font-size: 17px; line-height: 1.4; margin: 0; }
+h3 { font-size: 13px; letter-spacing: .08em; color: var(--muted); margin: 0; font-weight: 500; }
+.sub { margin: 4px 0 0; color: var(--muted); }
+.card { background: var(--panel); border-radius: 16px; padding: 16px; min-width: 0; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+.field { display: flex; align-items: center; gap: 8px; }
+label { font-weight: 500; }
+input[type="number"] {
+  font: inherit; width: 76px; min-height: 40px; padding: 4px 10px; color: var(--ink);
+  background: var(--card); border: 1px solid var(--line); border-radius: 8px; font-variant-numeric: tabular-nums;
+}
+input[type="number"]:focus-visible, button:focus-visible, input[type="checkbox"]:focus-visible { outline: 2px solid var(--rust); outline-offset: 2px; }
+button {
+  font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line);
+  border-radius: 8px; min-height: 40px; padding: 6px 16px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: .45; cursor: default; }
+.seg { display: flex; gap: 4px; }
+.seg button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+#auto[aria-pressed="true"] { border-color: var(--rust); color: var(--rust); }
+button.primary { background: var(--rust); border-color: var(--rust); color: var(--on-accent); font-weight: 700; }
+.check { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.progress { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+svg { display: block; width: 100%; height: auto; max-width: 100%; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+.dash { width: 18px; height: 0; border-top: 2px dashed var(--muted); display: inline-block; }
+#stageTitle { margin-top: 4px; }
+#stageNote { margin: 6px 0 0; color: var(--muted); }
+.ladder { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; max-height: 300px; overflow-y: auto; }
+.row { background: var(--card); border-radius: 10px; padding: 8px 12px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: baseline; }
+.row.now { outline: 2px solid var(--teal); }
+.row .sym { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+.row .num { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.row .val { font-weight: 700; color: var(--teal); font-variant-numeric: tabular-nums; }
+.empty { color: var(--muted); margin: 10px 0 0; }
+.result { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.big { border-radius: 12px; padding: 10px 14px; background: var(--teal); color: var(--on-accent); }
+.big.rust { background: var(--rust); }
+.big small { display: block; opacity: .9; font-size: 13px; }
+.big b { font-size: clamp(20px, 3.4vw, 26px); line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.time { margin: 10px 0 0; font-size: 14px; background: var(--card); border-radius: 10px; padding: 8px 12px; }
+.time b:first-child { color: var(--rust); }
+.faint { stroke: var(--line); stroke-width: 1; fill: none; }
+.alt { stroke: var(--muted); stroke-width: 1.6; stroke-dasharray: 5 6; fill: none; opacity: .75; }
+.fwd { stroke: var(--teal); fill: none; stroke-linecap: round; }
+.rev { stroke: var(--rust); fill: none; stroke-linecap: round; }
+.fwd.new, .rev.new { stroke-dasharray: 1; stroke-dashoffset: 0; animation: draw var(--draw, .5s) ease-out; }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.node { stroke: var(--teal); stroke-width: 2; fill: var(--card); }
+.node.seen { fill: var(--teal); }
+.node.start { fill: var(--ink); stroke: var(--ink); }
+.node.cur { stroke: var(--rust); stroke-width: 4; }
+.nlab { font-family: var(--font); font-weight: 700; text-anchor: middle; dominant-baseline: central; fill: var(--teal); }
+.nlab.seen { fill: var(--on-accent); }
+.ord { font-family: var(--font); font-size: 15px; font-weight: 700; text-anchor: middle; dominant-baseline: central; fill: var(--rust); }
+@media (max-width: 480px) { .row { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 800px) { .grid { grid-template-columns: minmax(0, 1fr); } .progress { margin-left: 0; width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .fwd.new, .rev.new { animation: none; } }
+</style>
+
+<main>
+  <header>
+    <h1>旅行推銷員路線計算</h1>
+    <p class="sub">輸入城市數，一步一步看路線怎麼被算出來。城市之間來回一樣遠，所以是對稱的圖。</p>
+  </header>
+
+  <section class="card controls" aria-label="控制">
+    <div class="field">
+      <label for="nInput">城市數 n</label>
+      <input id="nInput" type="number" min="3" max="20" step="1" value="6" inputmode="numeric">
+    </div>
+    <button id="prev" type="button">上一步</button>
+    <button id="next" type="button" class="primary">下一步</button>
+    <button id="auto" type="button" aria-pressed="false">自動播放</button>
+    <div class="seg" role="group" aria-label="自動播放速度">
+      <button type="button" data-speed="1" aria-pressed="true">1×</button>
+      <button type="button" data-speed="2" aria-pressed="false">2×</button>
+      <button type="button" data-speed="4" aria-pressed="false">4×</button>
+    </div>
+    <button id="again" type="button">重新隨機</button>
+    <label class="check"><input id="showAll" type="checkbox" checked> 顯示所有連線</label>
+    <span class="progress" id="progress">步驟 0 / 7</span>
+  </section>
+
+  <div class="grid">
+    <section class="card" aria-label="城市圖">
+      <svg id="map" viewBox="0 0 600 600" role="img" aria-label="城市排成一圈，每一步連到一個隨機的新城市"></svg>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--ink)"></i>出發點 A</span>
+        <span><i class="dot" style="background:var(--teal)"></i>已走過</span>
+        <span><i class="dot" style="background:var(--card);border:2px solid var(--teal)"></i>還沒去</span>
+        <span><i class="dash"></i>這一步沒選的走法</span>
+      </div>
+    </section>
+
+    <aside class="side">
+      <section class="card" aria-live="polite">
+        <h3>這一步</h3>
+        <h2 id="stageTitle"></h2>
+        <p id="stageNote"></p>
+      </section>
+      <section class="card">
+        <h3>計算過程</h3>
+        <div class="ladder" id="ladder"></div>
+        <div class="result" id="result"></div>
+      </section>
+      <section class="card">
+        <h3>電腦要檢查多久</h3>
+        <p class="assume">假設電腦每秒檢查 10 億條路線</p>
+        <div class="result" id="timeBox"></div>
+      </section>
+    </aside>
+  </div>
+</main>
+
+<script>
+(function () {
+  var LET = "ABCDEFGHIJKLMNOPQRST";
+  var NS = "http://www.w3.org/2000/svg";
+  var n = 6, perm = [], step = 0, timer = null;
+  var speed = 1, BASE = 1100;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function shuffle() {
+    var rest = [], i, j, t;
+    for (i = 1; i < n; i++) rest.push(i);
+    for (i = rest.length - 1; i > 0; i--) { j = Math.floor(Math.random() * (i + 1)); t = rest[i]; rest[i] = rest[j]; rest[j] = t; }
+    perm = [0].concat(rest);
+  }
+  function fact(k) { var r = 1n; for (var i = 2; i <= k; i++) r *= BigInt(i); return r; }
+  function comma(b) { return b.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+  function zh(b) {
+    var x = Number(b);
+    if (x < 1e5) return "";
+    var u = [[1e16, "京"], [1e12, "兆"], [1e8, "億"], [1e4, "萬"]];
+    for (var i = 0; i < u.length; i++) {
+      if (x >= u[i][0]) { var v = x / u[i][0]; return "約 " + (v >= 100 ? Math.round(v) : v.toFixed(1)) + " " + u[i][1]; }
+    }
+    return "";
+  }
+  function dur(sec) {
+    if (sec < 1) return "不到 1 秒";
+    if (sec < 60) return "約 " + Math.round(sec) + " 秒";
+    if (sec < 3600) return "約 " + Math.round(sec / 60) + " 分鐘";
+    if (sec < 86400) return "約 " + (sec / 3600).toFixed(1) + " 小時";
+    if (sec < 86400 * 365) return "約 " + (sec / 86400).toFixed(1) + " 天";
+    var y = sec / (86400 * 365.25);
+    if (y < 1e4) return "約 " + (y < 100 ? y.toFixed(1) : Math.round(y)) + " 年";
+    if (y < 1e8) return "約 " + (y / 1e4).toFixed(1) + " 萬年";
+    return "約 " + (y / 1e8).toFixed(1) + " 億年";
+  }
+
+  // geometry: cities on a circle, A at the top
+  function layout() {
+    var R = 215, c = 300, pts = [], i;
+    for (i = 0; i < n; i++) {
+      var a = (-90 + (360 / n) * i) * Math.PI / 180;
+      pts.push({ x: c + R * Math.cos(a), y: c + R * Math.sin(a) });
+    }
+    return pts;
+  }
+  function nodeR() { return n <= 8 ? 24 : (n <= 12 ? 20 : (n <= 16 ? 17 : 15)); }
+  function seg(p, q, r, off) {
+    var dx = q.x - p.x, dy = q.y - p.y, L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L;
+    var nx = -uy * off, ny = ux * off;
+    return { x1: p.x + ux * r + nx, y1: p.y + uy * r + ny, x2: q.x - ux * (r + 3) + nx, y2: q.y - uy * (r + 3) + ny };
+  }
+  function head(d, cls, newest) {
+    // line + two short barbs for an arrowhead, drawn as paths so they follow theme colors
+    var ang = Math.atan2(d.y2 - d.y1, d.x2 - d.x1), s = 11, w = 0.45, out = "";
+    out += '<path class="' + cls + (newest ? " new" : "") + '" pathLength="1" stroke-width="3" d="M' + d.x1.toFixed(1) + " " + d.y1.toFixed(1) + " L" + d.x2.toFixed(1) + " " + d.y2.toFixed(1) + '"/>';
+    out += '<path class="' + cls + '" stroke-width="3" d="M' + (d.x2 - s * Math.cos(ang - w)).toFixed(1) + " " + (d.y2 - s * Math.sin(ang - w)).toFixed(1) + " L" + d.x2.toFixed(1) + " " + d.y2.toFixed(1) + " L" + (d.x2 - s * Math.cos(ang + w)).toFixed(1) + " " + (d.y2 - s * Math.sin(ang + w)).toFixed(1) + '"/>';
+    return out;
+  }
+
+  var TOTAL;
+  function drawMap(newestOnly) {
+    var P = layout(), r = nodeR(), svg = $("map"), out = "", i, j, k;
+    var moves = Math.min(step, n - 1);        // cities chosen so far (besides A)
+    var closed = step >= n;                   // returned to A
+    var sym = step >= n + 1;                  // reverse route shown
+    var visited = {}; for (i = 0; i <= moves; i++) visited[perm[i]] = true;
+    var cur = closed ? 0 : perm[moves];
+
+    if ($("showAll").checked) {
+      for (i = 0; i < n; i++) for (j = i + 1; j < n; j++) out += '<line class="faint" x1="' + P[i].x.toFixed(1) + '" y1="' + P[i].y.toFixed(1) + '" x2="' + P[j].x.toFixed(1) + '" y2="' + P[j].y.toFixed(1) + '"/>';
+    }
+    if (step >= 1 && step <= n - 1) {
+      var from = P[perm[step - 1]];
+      for (k = step + 1; k < n; k++) { var a = seg(from, P[perm[k]], 0, 0); out += '<line class="alt" x1="' + from.x.toFixed(1) + '" y1="' + from.y.toFixed(1) + '" x2="' + P[perm[k]].x.toFixed(1) + '" y2="' + P[perm[k]].y.toFixed(1) + '"/>'; }
+    }
+    var route = perm.slice(0, moves + 1); if (closed) route.push(0);
+    for (i = 0; i < route.length - 1; i++) {
+      var isNew = newestOnly && i === route.length - 2;
+      out += head(seg(P[route[i]], P[route[i + 1]], r, 4), "fwd", isNew);
+    }
+    if (sym) {
+      var rr = route.slice().reverse();
+      for (i = 0; i < rr.length - 1; i++) out += head(seg(P[rr[i]], P[rr[i + 1]], r, 4), "rev", newestOnly && i === 0);
+    }
+    for (i = 0; i < n; i++) {
+      var cls = "node" + (i === 0 ? " start" : (visited[i] ? " seen" : "")) + (i === cur && !closed ? " cur" : "");
+      out += '<circle class="' + cls + '" cx="' + P[i].x.toFixed(1) + '" cy="' + P[i].y.toFixed(1) + '" r="' + r + '"/>';
+      out += '<text class="nlab' + (visited[i] ? " seen" : "") + '" x="' + P[i].x.toFixed(1) + '" y="' + P[i].y.toFixed(1) + '" font-size="' + Math.round(r * 0.95) + '">' + LET[i] + "</text>";
+    }
+    for (i = 1; i <= moves; i++) {
+      var q = P[perm[i]], ux = (q.x - 300), uy = (q.y - 300), L = Math.hypot(ux, uy);
+      out += '<text class="ord" x="' + (q.x + ux / L * (r + 15)).toFixed(1) + '" y="' + (q.y + uy / L * (r + 15)).toFixed(1) + '">' + i + "</text>";
+    }
+    svg.innerHTML = out;
+  }
+
+  function factorText(k, short) {
+    var f = [], i;
+    for (i = 1; i <= k; i++) f.push(n - i);
+    if (k > 4) return f[0] + " × " + f[1] + " × … × " + f[k - 1];
+    return f.join(" × ");
+  }
+  function symText(k) {
+    if (k === 1) return "(n − 1)";
+    if (k <= 3) { var s = ""; for (var i = 1; i <= k; i++) s += "(n − " + i + ")"; return s; }
+    return "(n − 1)(n − 2)…(n − " + k + ")";
+  }
+
+  function render(newestOnly) {
+    TOTAL = n + 1;
+    var moves = Math.min(step, n - 1), i;
+    $("progress").textContent = "步驟 " + step + " / " + TOTAL;
+    $("prev").disabled = step === 0;
+    $("next").disabled = step >= TOTAL;
+    drawMap(newestOnly);
+
+    // stage text
+    var title, note;
+    if (step === 0) {
+      title = "先固定從 A 出發";
+      note = "共 " + n + " 個城市排成一圈，任兩個城市之間都有路，來回一樣遠。按「下一步」，從 A 連到一個隨機的新城市。";
+    } else if (step <= n - 1) {
+      var opts = n - step;
+      title = "第 " + step + " 站：從 " + opts + " 個沒去過的城市挑 1 個";
+      note = "這次連到 " + LET[perm[step]] + "。虛線是同一步沒被選到的其他 " + (opts - 1) + " 種走法。" + (opts === 1 ? "只剩 1 個城市，沒有其他選擇。" : "");
+    } else if (step === n) {
+      title = "所有城市都去過了，回到 A";
+      note = "最後回到 A 只有一條路，沒有選擇，不會再乘任何數字。這樣走完一圈，路線總數就是上面乘出來的結果。";
+    } else {
+      title = "對稱：反著走是同一條路";
+      note = "紅色是整圈反著走。來回一樣遠，所以反向路線的總距離完全相同，每條路線都被算了兩次，要除以 2。";
+    }
+    $("stageTitle").textContent = title;
+    $("stageNote").textContent = note;
+
+    // ladder
+    var html = "";
+    if (moves === 0) html = '<p class="empty">還沒有選擇。每走一站，就多乘一個數字。</p>';
+    for (i = 1; i <= moves; i++) {
+      html += '<div class="row' + (i === moves && step <= n - 1 ? " now" : "") + '"><span class="sym">' + symText(i) + '</span>' +
+        '<span class="num">' + factorText(i) + '</span><span class="val">= ' + comma(fact(n - 1) / fact(n - 1 - i)) + "</span></div>";
+    }
+    $("ladder").innerHTML = html;
+    var lad = $("ladder"); lad.scrollTop = lad.scrollHeight;
+
+    // result
+    var full = fact(n - 1), half = full / 2n, res = "";
+    if (step >= n) {
+      res += '<div class="big"><small>(n − 1)! = ' + (n - 1) + "! ，不分正反</small><b>" + comma(full) + " 條</b>" + (zh(full) ? "<small>" + zh(full) + "條</small>" : "") + "</div>";
+    }
+    if (step >= n + 1) {
+      res += '<div class="big rust"><small>對稱，除以 2：(n − 1)! ÷ 2</small><b>' + comma(full) + " ÷ 2 = " + comma(half) + " 條</b>" + (zh(half) ? "<small>" + zh(half) + "條</small>" : "") + "</div>";
+    }
+    $("result").innerHTML = res;
+
+    // time needed, matched to the route counts shown above
+    var tb = "";
+    if (step < n) {
+      tb = '<p class="empty">走完一圈後，這裡會算出上面的路線要檢查多久。</p>';
+    } else {
+      tb += '<div class="big"><small>' + comma(full) + " 條（不分正反）要看</small><b>" + dur(Number(full) / 1e9) + "</b></div>";
+    }
+    if (step >= n + 1) {
+      tb += '<div class="big rust"><small>對稱，除以 2 後只剩 ' + comma(half) + " 條，只要看</small><b>" + dur(Number(half) / 1e9) + "</b><small>時間也跟著少一半</small></div>";
+    }
+    $("timeBox").innerHTML = tb;
+  }
+
+  function stop() { if (timer) { clearInterval(timer); timer = null; } $("auto").setAttribute("aria-pressed", "false"); $("auto").textContent = "自動播放"; }
+  function go(d) {
+    var s = Math.max(0, Math.min(n + 1, step + d));
+    if (s === step) return;
+    step = s; render(d > 0);
+    if (step >= n + 1) stop();
+  }
+  function reset(newN) {
+    stop();
+    if (typeof newN === "number") n = newN;
+    shuffle(); step = 0; render(false);
+  }
+  function readN() {
+    var v = parseInt($("nInput").value, 10);
+    if (isNaN(v)) return null;
+    v = Math.max(3, Math.min(20, v));
+    return v;
+  }
+
+  $("next").addEventListener("click", function () { stop(); go(1); });
+  $("prev").addEventListener("click", function () { stop(); go(-1); });
+  $("again").addEventListener("click", function () { reset(); });
+  $("showAll").addEventListener("change", function () { drawMap(false); });
+  $("auto").addEventListener("click", function () {
+    if (timer) { stop(); return; }
+    if (step >= n + 1) reset();
+    $("auto").setAttribute("aria-pressed", "true"); $("auto").textContent = "停止";
+    timer = setInterval(function () { go(1); }, BASE / speed);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-speed]"), function (btn) {
+    btn.addEventListener("click", function () {
+      speed = Number(btn.getAttribute("data-speed"));
+      Array.prototype.forEach.call(document.querySelectorAll("[data-speed]"), function (o) {
+        o.setAttribute("aria-pressed", o === btn ? "true" : "false");
+      });
+      document.documentElement.style.setProperty("--draw", (0.5 / speed).toFixed(2) + "s");
+      if (timer) { clearInterval(timer); timer = setInterval(function () { go(1); }, BASE / speed); }
+    });
+  });
+  $("nInput").addEventListener("change", function () {
+    var v = readN();
+    if (v === null) { $("nInput").value = n; return; }
+    $("nInput").value = v; reset(v);
+    $("showAll").checked = v <= 12;
+    drawMap(false);
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.target && e.target.tagName === "INPUT") return;
+    if (e.key === "ArrowRight") { stop(); go(1); }
+    if (e.key === "ArrowLeft") { stop(); go(-1); }
+  });
+
+  reset(6);
+})();
+</script>
