@@ -1,0 +1,403 @@
+<title>費洛蒙更新計算</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+/* Layout: 左邊是可以改的數字（蒸發率、Q、各邊原本費洛蒙、每隻螞蟻的路線長度與走過的邊），右邊是即時算出的每條邊新費洛蒙與下一隻螞蟻的選擇機率 */
+:root {
+  --bg: #f6f4f0;
+  --panel: #ece8e1;
+  --card: #ffffff;
+  --ink: #2a2623;
+  --muted: #6b625b;
+  --line: #d3ccc2;
+  --rust: #b5472a;
+  --teal: #2f7571;
+  --soft: #c9ddd9;
+  --on-accent: #ffffff;
+  --font: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Heiti TC", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #171412; --panel: #24201d; --card: #1e1a17; --ink: #efe8e0; --muted: #a99e94;
+    --line: #3b3530; --rust: #e0774f; --teal: #3f9a93; --soft: #2d4a47; --on-accent: #1a1411;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #171412; --panel: #24201d; --card: #1e1a17; --ink: #efe8e0; --muted: #a99e94;
+  --line: #3b3530; --rust: #e0774f; --teal: #3f9a93; --soft: #2d4a47; --on-accent: #1a1411;
+  color-scheme: dark;
+}
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 15px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 24px 40px;
+}
+main { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+h1 { font-size: clamp(22px, 4vw, 30px); line-height: 1.25; margin: 0; text-wrap: balance; }
+h3 { font-size: 13px; letter-spacing: .08em; color: var(--muted); margin: 0; font-weight: 500; }
+.sub { margin: 4px 0 0; color: var(--muted); }
+.card { background: var(--panel); border-radius: 16px; padding: 16px; min-width: 0; }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.formula { font-size: clamp(16px, 2.6vw, 20px); font-weight: 700; margin: 10px 0 0; overflow-wrap: anywhere; }
+.formula em { font-style: normal; color: var(--rust); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; }
+label { font-weight: 500; }
+input[type="number"] {
+  font: inherit; width: 80px; min-height: 40px; padding: 4px 10px; color: var(--ink);
+  background: var(--card); border: 1px solid var(--line); border-radius: 8px; font-variant-numeric: tabular-nums;
+}
+input[type="number"].bad { border-color: var(--rust); }
+input[type="range"] { width: 140px; accent-color: var(--teal); }
+input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--teal); }
+input:focus-visible, button:focus-visible { outline: 2px solid var(--rust); outline-offset: 2px; }
+button {
+  font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line);
+  border-radius: 8px; min-height: 36px; padding: 4px 14px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: .4; cursor: default; }
+button.ghost { background: transparent; }
+.hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+.warn { color: var(--rust); font-size: 13px; margin: 8px 0 0; min-height: 1em; }
+.edges { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.erow { display: flex; align-items: center; gap: 10px; background: var(--card); border-radius: 10px; padding: 6px 12px; }
+.erow b { min-width: 3.2em; }
+.tw { overflow-x: auto; margin-top: 10px; }
+table { border-collapse: collapse; width: 100%; background: var(--card); border-radius: 10px; overflow: hidden; }
+th, td { padding: 8px 5px; text-align: center; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-size: 13px; color: var(--muted); font-weight: 500; }
+tr:last-child td { border-bottom: 0; }
+td.name { text-align: left; font-weight: 700; }
+td.add { color: var(--rust); font-weight: 700; font-variant-numeric: tabular-nums; }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.res { background: var(--card); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.res + .res { margin-top: 10px; }
+.res header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.res header b { font-size: 18px; }
+.delta { font-weight: 700; font-variant-numeric: tabular-nums; }
+.delta.up { color: var(--teal); }
+.delta.down { color: var(--rust); }
+.steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.steps li span { color: var(--muted); }
+.steps li.total { font-weight: 700; border-top: 1px solid var(--line); padding-top: 4px; margin-top: 2px; }
+.bar { position: relative; height: 22px; background: transparent; border-radius: 6px; display: flex; overflow: visible; }
+.bar > i { display: block; height: 100%; min-width: 0; }
+.bar > i.keep { background: var(--teal); border-radius: 6px 0 0 6px; }
+.bar > i.a1 { background: var(--rust); opacity: .95; }
+.bar > i.a2 { background: var(--rust); opacity: .7; }
+.bar > i.a3 { background: var(--rust); opacity: .5; }
+.bar > i:last-of-type { border-radius: 0 6px 6px 0; }
+.bar .orig { position: absolute; top: -4px; bottom: -4px; width: 0; border-left: 2px dashed var(--ink); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); margin-top: 10px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 10px; display: inline-block; border-radius: 2px; }
+.prob { display: grid; grid-template-columns: 3.2em minmax(0, 1fr) 7.5em; gap: 4px 10px; align-items: center; margin-top: 10px; font-size: 14px; }
+.pb { height: 14px; background: var(--line); border-radius: 7px; overflow: hidden; position: relative; }
+.pb > i { display: block; height: 100%; background: var(--soft); }
+.pb.new > i { background: var(--teal); }
+.pv { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pv.now { color: var(--ink); font-weight: 700; margin-bottom: 8px; }
+.pb span { position: absolute; left: 8px; top: -1px; font-size: 11px; line-height: 16px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.pl { color: var(--muted); font-size: 12px; text-align: right; }
+.sumline { margin: 10px 0 0; font-size: 14px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.erow { flex-wrap: wrap; }
+.erow .sm { display: flex; align-items: center; gap: 6px; }
+.erow .vis { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
+td.dim, tr.out td { color: var(--muted); }
+td.pct { font-weight: 700; color: var(--teal); }
+@media (max-width: 800px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+</style>
+
+<main>
+  <header>
+    <h1>費洛蒙更新計算</h1>
+    <p class="sub">兩個步驟：先算費洛蒙怎麼更新，再算下一隻螞蟻怎麼選城市。改左邊的數字，右邊馬上重算。</p>
+  </header>
+
+  <div class="grid">
+    <div class="col">
+      <section class="card">
+        <h3>公式</h3>
+        <p class="formula" id="formula"></p>
+        <div class="row">
+          <label for="rhoNum">蒸發率 ρ</label>
+          <input id="rhoRange" type="range" min="0" max="1" step="0.05" value="0.5" aria-label="蒸發率滑桿">
+          <input id="rhoNum" type="number" min="0" max="1" step="0.05" value="0.5" inputmode="decimal">
+        </div>
+        <div class="row">
+          <label for="qNum">常數 Q</label>
+          <input id="qNum" type="number" min="0.01" step="1" value="100" inputmode="decimal">
+        </div>
+        <p class="formula" id="formula2" style="margin-top:16px"></p>
+        <div class="row">
+          <label for="alphaNum">α（看費洛蒙的程度）</label>
+          <input id="alphaNum" type="number" min="0" step="0.5" value="1" inputmode="decimal">
+        </div>
+        <div class="row">
+          <label for="betaNum">β（看距離的程度）</label>
+          <input id="betaNum" type="number" min="0" step="0.5" value="2" inputmode="decimal">
+        </div>
+        <p class="hint" id="extreme"></p>
+        <p class="warn" id="warnTop" role="status"></p>
+      </section>
+
+      <section class="card">
+        <h3>從 A 城出發的每條邊</h3>
+        <p class="hint">費洛蒙是更新前的值，距離 d 用來算 η = 1 ÷ d。勾「去過了」代表螞蟻已經去過那座城市，不能再選。</p>
+        <div class="edges" id="edgeList"></div>
+        <div class="btns">
+          <button id="addEdge" type="button">新增一條邊</button>
+          <button id="delEdge" type="button" class="ghost">刪除最後一條</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h3>每隻螞蟻走的路線</h3>
+        <p class="hint">每隻螞蟻從 A 城出發時只走一條邊，所以每隻只能選一條（選「其他」代表牠走了表上沒有的城市）。填牠這一圈的路線總長度，「加分」就是牠在那條邊上加的量。</p>
+        <div class="tw"><table id="antTable"></table></div>
+        <div class="btns">
+          <button id="addAnt" type="button">新增一隻螞蟻</button>
+          <button id="reset" type="button" class="ghost">回到範例數字</button>
+        </div>
+        <p class="warn" id="warnAnt" role="status"></p>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="card" aria-live="polite">
+        <h3>算出來的新費洛蒙</h3>
+        <p class="hint" id="exampleNote"></p>
+        <div id="results"></div>
+        <div class="legend">
+          <span><i style="background:var(--teal)"></i>蒸發後剩下的</span>
+          <span><i style="background:var(--rust)"></i>螞蟻加上去的（顏色深淺代表不同螞蟻）</span>
+          <span><i style="border-left:2px dashed var(--ink);width:0;height:12px"></i>原本的值</span>
+        </div>
+      </section>
+      <section class="card" aria-live="polite">
+        <h3>下一隻螞蟻在 A 城，選哪個城市？</h3>
+        <p class="hint">用更新後的費洛蒙來算。每個還沒去過的城市先算「分數」，再算分數佔總分的比例。</p>
+        <div class="tw"><table id="selTable"></table></div>
+        <p class="sumline" id="sumLine"></p>
+        <div class="prob" id="probs"></div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var NAMES = ["A→B", "A→C", "A→D", "A→E"];
+  var DEFAULT = function () {
+    return {
+      rho: 0.5, Q: 100, alpha: 1, beta: 2,
+      edges: [{ tau: 10, d: 4, visited: false }, { tau: 10, d: 5, visited: false }, { tau: 10, d: 8, visited: false }],
+      ants: [
+        { len: 20, uses: [false, true, false] },
+        { len: 25, uses: [false, true, false] },
+        { len: 40, uses: [true, false, false] },
+        { len: 50, uses: [false, false, true] }
+      ]
+    };
+  };
+  var S = DEFAULT();
+
+  function fmt(x) {
+    if (!isFinite(x)) return "—";
+    return String(Math.round(x * 100) / 100);
+  }
+  function fs(x) { // small numbers: 3 significant digits
+    if (!isFinite(x)) return "—";
+    if (x === 0) return "0";
+    return String(parseFloat(x.toPrecision(3)));
+  }
+  function num(el) { var v = parseFloat(el.value); return isNaN(v) ? NaN : v; }
+
+  function buildEdges() {
+    var h = "";
+    S.edges.forEach(function (e, i) {
+      h += '<div class="erow"><b>' + NAMES[i] + '</b>' +
+        '<span class="sm"><label for="tau' + i + '">費洛蒙</label><input id="tau' + i + '" data-edge="' + i + '" data-f="tau" type="number" min="0" step="1" value="' + e.tau + '" inputmode="decimal"></span>' +
+        '<span class="sm"><label for="d' + i + '">距離 d</label><input id="d' + i + '" data-edge="' + i + '" data-f="d" type="number" min="0.01" step="1" value="' + e.d + '" inputmode="decimal"></span>' +
+        '<label class="vis"><input type="checkbox" data-edge="' + i + '" data-f="visited"' + (e.visited ? " checked" : "") + '>去過了</label></div>';
+    });
+    $("edgeList").innerHTML = h;
+    $("addEdge").disabled = S.edges.length >= NAMES.length;
+    $("delEdge").disabled = S.edges.length <= 2;
+  }
+  function buildTable() {
+    var h = "<thead><tr><th>螞蟻</th><th>路線長 Lₖ</th><th>加分</th>";
+    S.edges.forEach(function (_, i) { h += "<th>" + NAMES[i] + "</th>"; });
+    h += "<th>其他</th><th></th></tr></thead><tbody>";
+    S.ants.forEach(function (a, k) {
+      h += '<tr><td class="name">螞蟻 ' + (k + 1) + '</td><td><input id="len' + k + '" data-ant="' + k + '" type="number" min="0.01" step="1" value="' + a.len + '" inputmode="decimal" aria-label="螞蟻 ' + (k + 1) + ' 的路線長度"></td>' +
+        '<td class="add" id="add' + k + '"></td>';
+      S.edges.forEach(function (_, i) {
+        h += '<td><input type="radio" name="ant' + k + '" data-ant="' + k + '" data-use="' + i + '"' + (a.uses[i] ? " checked" : "") + ' aria-label="螞蟻 ' + (k + 1) + ' 離開 A 城走 ' + NAMES[i] + '"></td>';
+      });
+      h += '<td><input type="radio" name="ant' + k + '" data-ant="' + k + '" data-use="none"' + (a.uses.some(Boolean) ? "" : " checked") + ' aria-label="螞蟻 ' + (k + 1) + ' 走了表上沒有的城市"></td>';
+      h += '<td><button type="button" class="ghost" data-del="' + k + '" aria-label="刪除螞蟻 ' + (k + 1) + '"' + (S.ants.length <= 1 ? " disabled" : "") + '>刪除</button></td></tr>';
+    });
+    $("antTable").innerHTML = h + "</tbody>";
+    $("addAnt").disabled = S.ants.length >= 8;
+  }
+
+  function compute() {
+    var rho = S.rho, Q = S.Q, n = S.edges.length, out = [], i, k;
+    for (i = 0; i < n; i++) {
+      var keep = S.edges[i].tau * (1 - rho), adds = [];
+      for (k = 0; k < S.ants.length; k++) {
+        var a = S.ants[k];
+        if (a.uses[i] && isFinite(a.len) && a.len > 0) adds.push({ ant: k, v: Q / a.len });
+      }
+      var total = keep + adds.reduce(function (s, x) { return s + x.v; }, 0);
+      out.push({ tau0: S.edges[i].tau, keep: keep, adds: adds, total: total });
+    }
+    return out;
+  }
+  // score = tau^alpha * eta^beta, eta = 1/d ; visited cities are not in N
+  function scores(taus) {
+    return S.edges.map(function (e, i) {
+      if (e.visited) return { out: true, ta: 0, eb: 0, sc: 0 };
+      var eta = 1 / e.d, ta = Math.pow(taus[i], S.alpha), eb = Math.pow(eta, S.beta);
+      return { out: false, eta: eta, ta: ta, eb: eb, sc: ta * eb };
+    });
+  }
+  function probsOf(sc) {
+    var sum = sc.reduce(function (s, x) { return s + x.sc; }, 0);
+    return { sum: sum, p: sc.map(function (x) { return sum > 0 ? x.sc / sum * 100 : 0; }) };
+  }
+
+  function render() {
+    var rho = S.rho, Q = S.Q;
+    $("formula").innerHTML = "τ ← (1 − <em>" + fmt(rho) + "</em>) × τ ＋ Σ <em>" + fmt(Q) + "</em> ÷ Lₖ";
+    $("formula2").innerHTML = "p ＝ τ<sup><em>" + fmt(S.alpha) + "</em></sup> × η<sup><em>" + fmt(S.beta) + "</em></sup> ÷ Σ(τ<sup>" + fmt(S.alpha) + "</sup> × η<sup>" + fmt(S.beta) + "</sup>)，η ＝ 1 ÷ d";
+
+    var bad = [];
+    if (!isFinite(rho) || rho < 0 || rho > 1) bad.push("蒸發率 ρ 要介於 0 到 1。");
+    if (!isFinite(Q) || Q <= 0) bad.push("Q 要大於 0。");
+    if (!isFinite(S.alpha) || S.alpha < 0) bad.push("α 要大於或等於 0。");
+    if (!isFinite(S.beta) || S.beta < 0) bad.push("β 要大於或等於 0。");
+    if (S.edges.some(function (e) { return !isFinite(e.d) || e.d <= 0; })) bad.push("距離 d 要大於 0。");
+    $("warnTop").textContent = bad.join(" ");
+    var badAnt = S.ants.some(function (a) { return !isFinite(a.len) || a.len <= 0; });
+    $("warnAnt").textContent = badAnt ? "路線長度要大於 0，沒填好的螞蟻先不計入。" : "";
+    $("rhoNum").classList.toggle("bad", !isFinite(rho) || rho < 0 || rho > 1);
+    $("qNum").classList.toggle("bad", !isFinite(Q) || Q <= 0);
+    $("alphaNum").classList.toggle("bad", !isFinite(S.alpha) || S.alpha < 0);
+    $("betaNum").classList.toggle("bad", !isFinite(S.beta) || S.beta < 0);
+
+    $("exampleNote").textContent = JSON.stringify(S) === JSON.stringify(DEFAULT()) ? "預設範例：B 離 A 最近，但走 C 的螞蟻路線比較短，C 的費洛蒙會加得最多。看看更新後，下一隻螞蟻會不會改選 C。" : "";
+    var ex = "";
+    if (S.alpha === 0 && S.beta === 0) ex = "α 和 β 都是 0：費洛蒙和距離都被忽略，每個還沒去過的城市機率一樣。";
+    else if (S.alpha === 0) ex = "α = 0：完全不看費洛蒙，只看距離，越近越容易被選。";
+    else if (S.beta === 0) ex = "β = 0：完全不看距離，只看費洛蒙，越濃越容易被選。";
+    else ex = "α 越大越看重費洛蒙，β 越大越看重距離。";
+    $("extreme").textContent = ex;
+
+    S.ants.forEach(function (a, k) {
+      var c = $("add" + k); if (c) c.textContent = (isFinite(a.len) && a.len > 0 && isFinite(Q)) ? fmt(Q / a.len) : "—";
+    });
+
+    if (bad.length) {
+      $("results").innerHTML = '<p class="hint">請先把左邊的數字改成合理的值。</p>';
+      $("selTable").innerHTML = ""; $("sumLine").textContent = ""; $("probs").innerHTML = "";
+      return;
+    }
+
+    var R = compute(), max = 0;
+    R.forEach(function (r) { max = Math.max(max, r.tau0, r.total); });
+    if (max <= 0) max = 1;
+    var h = "";
+    R.forEach(function (r, i) {
+      var d = r.total - r.tau0, cls = d >= 0 ? "up" : "down", sign = d >= 0 ? "＋" : "－";
+      h += '<div class="res"><header><b>' + NAMES[i] + '</b><span class="delta ' + cls + '">' + fmt(r.tau0) + " → " + fmt(r.total) + "（" + sign + fmt(Math.abs(d)) + "）</span></header>";
+      h += '<ul class="steps"><li>蒸發：' + fmt(r.tau0) + " × (1 − " + fmt(rho) + ") ＝ <b>" + fmt(r.keep) + "</b></li>";
+      if (!r.adds.length) h += "<li><span>這一輪沒有螞蟻走過，只蒸發，不加。</span></li>";
+      r.adds.forEach(function (x) {
+        h += "<li>螞蟻 " + (x.ant + 1) + "：" + fmt(Q) + " ÷ " + fmt(S.ants[x.ant].len) + " ＝ <b>＋" + fmt(x.v) + "</b></li>";
+      });
+      h += '<li class="total">新費洛蒙 ＝ ' + fmt(r.total) + "</li></ul>";
+      h += '<div class="bar" role="img" aria-label="' + NAMES[i] + ' 新費洛蒙 ' + fmt(r.total) + '"><i class="keep" style="width:' + (r.keep / max * 100) + '%"></i>';
+      r.adds.forEach(function (x) { h += '<i class="a' + ((x.ant % 3) + 1) + '" style="width:' + (x.v / max * 100) + '%"></i>'; });
+      h += '<span class="orig" style="left:' + (r.tau0 / max * 100) + '%"></span></div></div>';
+    });
+    $("results").innerHTML = h;
+
+    // ---- next-city selection
+    var before = scores(R.map(function (r) { return r.tau0; })), after = scores(R.map(function (r) { return r.total; }));
+    var pb = probsOf(before), pa = probsOf(after), t = "<thead><tr><th>城市</th><th>費洛蒙項 τ<sup>α</sup></th><th>距離項 η<sup>β</sup></th><th>分數＝兩項相乘</th><th>機率</th></tr></thead><tbody>";
+    after.forEach(function (x, i) {
+      if (x.out) { t += '<tr class="out"><td class="name">' + NAMES[i] + '</td><td colspan="3">去過了，不在 N 裡</td><td class="pct">0%</td></tr>'; return; }
+      t += '<tr><td class="name">' + NAMES[i] + "</td><td>" + fmt(R[i].total) + "<sup>" + fmt(S.alpha) + "</sup> ＝ " + fs(x.ta) + "</td><td>(1÷" + fmt(S.edges[i].d) + ")<sup>" + fmt(S.beta) + "</sup> ＝ " + fs(x.eb) + "</td><td>" + fs(x.sc) + '</td><td class="pct">' + pa.p[i].toFixed(1) + "%</td></tr>";
+    });
+    $("selTable").innerHTML = t + "</tbody>";
+    var parts = after.filter(function (x) { return !x.out; }).map(function (x) { return fs(x.sc); });
+    $("sumLine").innerHTML = parts.length ? "總分 Σ ＝ " + parts.join(" ＋ ") + " ＝ <b>" + fs(pa.sum) + "</b>。機率 ＝ 自己的分數 ÷ " + fs(pa.sum) + "，全部加起來是 100%。" : "每個城市都去過了，沒有可以選的城市。";
+    var p = "";
+    after.forEach(function (x, i) {
+      if (x.out) return;
+      p += '<div class="pl">' + NAMES[i] + '</div><div class="pb"><i style="width:' + pb.p[i] + '%"></i></div><div class="pv">更新前 ' + pb.p[i].toFixed(1) + '%</div>' +
+        '<div></div><div class="pb new"><i style="width:' + pa.p[i] + '%"></i></div><div class="pv now">更新後 ' + pa.p[i].toFixed(1) + '%</div>';
+    });
+    $("probs").innerHTML = p;
+  }
+
+  // ---- events
+  function syncRho(v, from) {
+    S.rho = v;
+    if (from !== "range") $("rhoRange").value = isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
+    if (from !== "num") $("rhoNum").value = v;
+    render();
+  }
+  $("rhoRange").addEventListener("input", function () { syncRho(parseFloat(this.value), "range"); });
+  $("rhoNum").addEventListener("input", function () { syncRho(num(this), "num"); });
+  $("qNum").addEventListener("input", function () { S.Q = num(this); render(); });
+  $("alphaNum").addEventListener("input", function () { S.alpha = num(this); render(); });
+  $("betaNum").addEventListener("input", function () { S.beta = num(this); render(); });
+  $("edgeList").addEventListener("input", function (e) {
+    var t = e.target, i = t.getAttribute("data-edge"); if (i === null) return;
+    var f = t.getAttribute("data-f");
+    if (f === "visited") S.edges[i].visited = t.checked;
+    else { var v = num(t); S.edges[i][f] = f === "tau" ? (isFinite(v) && v >= 0 ? v : 0) : v; }
+    render();
+  });
+  $("antTable").addEventListener("input", function (e) {
+    var t = e.target, k = t.getAttribute("data-ant"); if (k === null) return;
+    if (t.type === "radio") {
+      var u = t.getAttribute("data-use");
+      S.ants[k].uses = S.edges.map(function (_, i) { return String(i) === u; });
+    } else S.ants[k].len = num(t);
+    render();
+  });
+  $("antTable").addEventListener("click", function (e) {
+    var d = e.target.getAttribute("data-del"); if (d === null || S.ants.length <= 1) return;
+    S.ants.splice(Number(d), 1); buildTable(); render();
+  });
+  $("addEdge").addEventListener("click", function () {
+    if (S.edges.length >= NAMES.length) return;
+    S.edges.push({ tau: 10, d: 7, visited: false }); S.ants.forEach(function (a) { a.uses.push(false); }); buildEdges(); buildTable(); render();
+  });
+  $("delEdge").addEventListener("click", function () {
+    if (S.edges.length <= 2) return;
+    S.edges.pop(); S.ants.forEach(function (a) { a.uses.pop(); }); buildEdges(); buildTable(); render();
+  });
+  $("addAnt").addEventListener("click", function () {
+    if (S.ants.length >= 8) return;
+    S.ants.push({ len: 30, uses: S.edges.map(function () { return false; }) }); buildTable(); render();
+  });
+  $("reset").addEventListener("click", function () {
+    S = DEFAULT(); $("rhoRange").value = S.rho; $("rhoNum").value = S.rho; $("qNum").value = S.Q;
+    $("alphaNum").value = S.alpha; $("betaNum").value = S.beta;
+    buildEdges(); buildTable(); render();
+  });
+
+  buildEdges(); buildTable(); render();
+})();
+</script>
