@@ -1,0 +1,367 @@
+<title>螞蟻雙橋實驗</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+/* Layout: 控制列 → 兩張並排的實驗卡片 (a) 等長、(b) 一長一短,每張含階段標籤、動畫畫面、選擇機率條 */
+:root {
+  --bg: #f6f4f0;
+  --panel: #ece8e1;
+  --ink: #2a2623;
+  --muted: #6b625b;
+  --line: #d3ccc2;
+  --rust: #b5472a;
+  --teal: #2f7571;
+  --crumb: #7fd1b3;
+  --seg2: #9b8f84;
+  --on-accent: #ffffff;
+  --font: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Heiti TC", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #171412;
+    --panel: #24201d;
+    --ink: #efe8e0;
+    --muted: #a99e94;
+    --line: #3b3530;
+    --rust: #e0774f;
+    --teal: #3f9a93;
+    --crumb: #8fe0c2;
+    --seg2: #6f655c;
+    --on-accent: #1a1411;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #171412;
+  --panel: #24201d;
+  --ink: #efe8e0;
+  --muted: #a99e94;
+  --line: #3b3530;
+  --rust: #e0774f;
+  --teal: #3f9a93;
+  --crumb: #8fe0c2;
+  --seg2: #6f655c;
+  --on-accent: #1a1411;
+  color-scheme: dark;
+}
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 24px 40px;
+}
+main { max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+h1 { font-size: clamp(22px, 4vw, 30px); line-height: 1.25; margin: 0; text-wrap: balance; }
+.sub { margin: 4px 0 0; color: var(--muted); }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button {
+  font: inherit; color: var(--ink); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 8px;
+  min-height: 40px; padding: 6px 16px; cursor: pointer;
+}
+button:hover { border-color: var(--muted); }
+button:focus-visible { outline: 2px solid var(--rust); outline-offset: 2px; }
+button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.seg { display: flex; gap: 4px; }
+.clock { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.card { background: var(--panel); border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+h2 { font-size: clamp(16px, 2.6vw, 20px); line-height: 1.4; margin: 0; text-wrap: balance; }
+.phases { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.chip {
+  padding: 3px 12px; border-radius: 999px; border: 1px solid var(--line);
+  color: var(--muted); font-size: 13px; transition: background .3s, color .3s, border-color .3s;
+}
+.chip.on { background: var(--rust); border-color: var(--rust); color: var(--on-accent); font-weight: 700; }
+.chip.done { color: var(--ink); border-color: var(--muted); }
+.arrow { color: var(--muted); }
+svg { display: block; width: 100%; height: auto; max-width: 100%; }
+.br { fill: none; stroke: var(--rust); stroke-linecap: round; stroke-linejoin: round; }
+.node { fill: var(--teal); }
+.nodetxt { fill: var(--on-accent); font-family: var(--font); font-weight: 700; font-size: 28px; text-anchor: middle; dominant-baseline: central; }
+.lbl { font-family: var(--font); font-weight: 700; font-size: 25px; text-anchor: middle; fill: var(--rust); transition: opacity .3s; }
+.lbl.mute { fill: var(--muted); font-weight: 400; }
+.ant-body { fill: var(--ink); }
+.crumb { fill: var(--crumb); }
+.prob-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.prob-head b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--line); }
+.bar > i { display: block; height: 100%; transition: width .25s linear; }
+.bar > i:first-child { background: var(--rust); }
+.bar > i:last-child { background: var(--seg2); }
+.rules { color: var(--muted); font-size: 13px; margin: 0; }
+@media (max-width: 480px) { .card { padding: 14px; border-radius: 14px; } .clock { margin-left: 0; width: 100%; } }
+</style>
+
+<main>
+  <header>
+    <h1>螞蟻雙橋實驗</h1>
+    <p class="sub">費洛蒙的正回饋如何讓整群螞蟻選出同一條路。每次重新開始,結果都會不同。</p>
+  </header>
+
+  <div class="controls">
+    <button id="play" type="button">暫停</button>
+    <button id="restart" type="button">重新開始</button>
+    <div class="seg" role="group" aria-label="播放速度">
+      <button type="button" data-speed="1" aria-pressed="true">1×</button>
+      <button type="button" data-speed="2" aria-pressed="false">2×</button>
+      <button type="button" data-speed="4" aria-pressed="false">4×</button>
+    </div>
+    <span class="clock" id="clock">0 秒</span>
+  </div>
+
+  <section class="card" aria-labelledby="ha">
+    <h2 id="ha">(a) 兩橋等長:隨機波動 → 正回饋 → 收斂到其中一條</h2>
+    <div class="phases" id="phA">
+      <span class="chip">隨機波動</span><span class="arrow">→</span><span class="chip">正回饋</span><span class="arrow">→</span><span class="chip">收斂到其中一條</span>
+    </div>
+    <svg viewBox="0 0 800 270" role="img" aria-label="動畫:巢與食物之間有兩條等長的橋,螞蟻往返並留下費洛蒙,最後多數螞蟻集中在其中一條">
+      <path id="a0" class="br" d="M80 135 L190 70 L610 70 L720 135"/>
+      <path id="a1" class="br" d="M80 135 L190 200 L610 200 L720 135"/>
+      <text id="aL0" class="lbl mute" x="400" y="40">費洛蒙相近</text>
+      <text id="aL1" class="lbl mute" x="400" y="252">費洛蒙相近</text>
+      <g id="antsA"></g>
+      <circle class="node" cx="80" cy="135" r="42"/><text class="nodetxt" x="80" y="135">巢</text>
+      <circle class="node" cx="720" cy="135" r="42"/><text class="nodetxt" x="720" y="135">食物</text>
+    </svg>
+    <div class="prob-head"><span>上橋 <b id="aP0">50%</b></span><span>下一隻螞蟻的選擇機率</span><span>下橋 <b id="aP1">50%</b></span></div>
+    <div class="bar" aria-hidden="true"><i id="aB0" style="width:50%"></i><i id="aB1" style="width:50%"></i></div>
+  </section>
+
+  <section class="card" aria-labelledby="hb">
+    <h2 id="hb">(b) 一長一短:短橋先回巢,先累積費洛蒙</h2>
+    <div class="phases" id="phB">
+      <span class="chip">短橋先回巢</span><span class="arrow">→</span><span class="chip">先累積費洛蒙</span><span class="arrow">→</span><span class="chip">更多螞蟻選擇</span>
+    </div>
+    <svg viewBox="0 0 800 270" role="img" aria-label="動畫:巢與食物之間有一條長橋和一條短橋,走短橋的螞蟻先回到巢,費洛蒙先累積,最後多數螞蟻走短橋">
+      <path id="b0" class="br" d="M80 200 L720 200"/>
+      <path id="b1" class="br" d="M80 200 L115 48 L685 48 L720 200"/>
+      <text class="lbl mute" x="400" y="26">長橋</text>
+      <text class="lbl" x="400" y="250">短橋:走得快,更多螞蟻選擇</text>
+      <g id="antsB"></g>
+      <circle class="node" cx="80" cy="200" r="42"/><text class="nodetxt" x="80" y="200">巢</text>
+      <circle class="node" cx="720" cy="200" r="42"/><text class="nodetxt" x="720" y="200">食物</text>
+    </svg>
+    <div class="prob-head"><span>短橋 <b id="bP0">50%</b></span><span>下一隻螞蟻的選擇機率</span><span>長橋 <b id="bP1">50%</b></span></div>
+    <div class="bar" aria-hidden="true"><i id="bB0" style="width:50%"></i><i id="bB1" style="width:50%"></i></div>
+  </section>
+
+  <p class="rules">模擬規則:螞蟻離巢時,以(5 + 費洛蒙)² 的比例挑橋;每走完單程,在該橋加 1 單位費洛蒙;費洛蒙每秒揮發 2%。橋越粗越實,代表費洛蒙越濃;虛線代表很淡。</p>
+</main>
+
+<script>
+//SIM-START
+var OPTS = { K: 2, Q: 1.5, evap: 0.01, rate: 3, maxAnts: 90, speed: 130 };
+function makeSim(polys, o, rand) {
+  var bridges = polys.map(function (pts) {
+    var seg = [0];
+    for (var i = 1; i < pts.length; i++) {
+      seg.push(seg[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    }
+    return { pts: pts, seg: seg, len: seg[seg.length - 1], phi: 0 };
+  });
+  return { bridges: bridges, ants: [], acc: 0, t: 0, o: o, rand: rand || Math.random };
+}
+function probs(sim) {
+  var K = sim.o.K;
+  var w = sim.bridges.map(function (b) { return (K + b.phi) * (K + b.phi); });
+  var s = w[0] + w[1];
+  return [w[0] / s, w[1] / s];
+}
+function spawn(sim) {
+  var p = probs(sim);
+  var b = sim.rand() < p[0] ? 0 : 1;
+  sim.ants.push({ b: b, s: 0, dir: 1, carry: false, v: sim.o.speed * (0.92 + sim.rand() * 0.16), off: (sim.rand() - 0.5) * 9 });
+}
+function stepSim(sim, dt) {
+  var o = sim.o, i;
+  sim.t += dt;
+  var decay = Math.exp(-o.evap * dt);
+  for (i = 0; i < sim.bridges.length; i++) sim.bridges[i].phi *= decay;
+  sim.acc += o.rate * dt;
+  while (sim.acc >= 1) {
+    sim.acc -= 1;
+    if (sim.ants.length < o.maxAnts) spawn(sim);
+  }
+  for (i = sim.ants.length - 1; i >= 0; i--) {
+    var a = sim.ants[i], b = sim.bridges[a.b];
+    a.s += a.dir * a.v * dt;
+    if (a.dir === 1 && a.s >= b.len) {
+      b.phi += o.Q; a.dir = -1; a.carry = true;
+      var pr = probs(sim);
+      a.b = sim.rand() < pr[0] ? 0 : 1;
+      a.s = sim.bridges[a.b].len;
+    } else if (a.dir === -1 && a.s <= 0) {
+      b.phi += o.Q; sim.ants.splice(i, 1);
+    }
+  }
+}
+//SIM-END
+
+(function () {
+  var NS = "http://www.w3.org/2000/svg";
+  var STEP = 1 / 30;
+  var speed = 1, playing = true;
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function pointAt(b, s) {
+    var seg = b.seg, i = 1;
+    while (i < seg.length - 1 && seg[i] < s) i++;
+    var a = b.pts[i - 1], c = b.pts[i];
+    var t = (s - seg[i - 1]) / (seg[i] - seg[i - 1]);
+    var dx = c[0] - a[0], dy = c[1] - a[1];
+    return { x: a[0] + dx * t, y: a[1] + dy * t, ang: Math.atan2(dy, dx) };
+  }
+
+  function Panel(cfg) {
+    var self = this;
+    self.cfg = cfg;
+    self.layer = document.getElementById(cfg.ants);
+    self.br = [document.getElementById(cfg.id + "0"), document.getElementById(cfg.id + "1")];
+    self.chips = Array.prototype.slice.call(document.querySelectorAll("#" + cfg.phases + " .chip"));
+    self.pEl = [document.getElementById(cfg.id + "P0"), document.getElementById(cfg.id + "P1")];
+    self.bEl = [document.getElementById(cfg.id + "B0"), document.getElementById(cfg.id + "B1")];
+    self.lbl = cfg.labels ? [document.getElementById(cfg.labels[0]), document.getElementById(cfg.labels[1])] : null;
+    self.pool = [];
+    self.reset();
+  }
+  Panel.prototype.reset = function () {
+    this.sim = makeSim(this.cfg.polys, OPTS);
+    this.w = [2.5, 2.5];
+    this.phase = 0;
+    this.lastLbl = ["", ""];
+    while (this.pool.length) this.layer.removeChild(this.pool.pop());
+  };
+  Panel.prototype.step = function (dt) { stepSim(this.sim, dt); };
+  Panel.prototype.makeAnt = function () {
+    var g = document.createElementNS(NS, "g");
+    var body = document.createElementNS(NS, "ellipse");
+    body.setAttribute("rx", "7"); body.setAttribute("ry", "4"); body.setAttribute("class", "ant-body");
+    var head = document.createElementNS(NS, "circle");
+    head.setAttribute("cx", "8"); head.setAttribute("r", "3.2"); head.setAttribute("class", "ant-body");
+    var crumb = document.createElementNS(NS, "circle");
+    crumb.setAttribute("cx", "-2"); crumb.setAttribute("r", "3"); crumb.setAttribute("class", "crumb");
+    g.appendChild(body); g.appendChild(head); g.appendChild(crumb);
+    this.layer.appendChild(g);
+    return g;
+  };
+  Panel.prototype.setLabel = function (i, text, mute) {
+    var key = text + mute;
+    if (this.lastLbl[i] === key) return;
+    this.lastLbl[i] = key;
+    this.lbl[i].textContent = text;
+    this.lbl[i].setAttribute("class", "lbl" + (mute ? " mute" : ""));
+  };
+  Panel.prototype.render = function (frameDt) {
+    var sim = this.sim, p = probs(sim), i;
+    // ants
+    while (this.pool.length < sim.ants.length) this.pool.push(this.makeAnt());
+    while (this.pool.length > sim.ants.length) this.layer.removeChild(this.pool.pop());
+    for (i = 0; i < sim.ants.length; i++) {
+      var a = sim.ants[i], pt = pointAt(sim.bridges[a.b], a.s);
+      var ang = pt.ang + (a.dir === -1 ? Math.PI : 0);
+      var nx = -Math.sin(pt.ang) * a.off, ny = Math.cos(pt.ang) * a.off;
+      var g = this.pool[i];
+      g.setAttribute("transform", "translate(" + (pt.x + nx).toFixed(1) + " " + (pt.y + ny).toFixed(1) + ") rotate(" + (ang * 180 / Math.PI).toFixed(1) + ")");
+      g.lastChild.style.display = a.carry ? "" : "none";
+    }
+    // bridges: thickness and opacity follow pheromone, dashed when faint
+    var total = sim.bridges[0].phi + sim.bridges[1].phi;
+    var k = Math.min(1, frameDt * 4);
+    for (i = 0; i < 2; i++) {
+      var target = 2.5 + 13 * (1 - Math.exp(-sim.bridges[i].phi / 25));
+      this.w[i] += (target - this.w[i]) * k;
+      var el = this.br[i];
+      el.style.strokeWidth = this.w[i].toFixed(2);
+      el.style.opacity = (0.4 + 0.6 * (this.w[i] - 2.5) / 13).toFixed(2);
+      var faint = total > 6 && p[i] < 0.3;
+      el.style.strokeDasharray = faint ? "14 12" : "none";
+    }
+    // readouts
+    for (i = 0; i < 2; i++) {
+      var pct = Math.round(p[i] * 100);
+      this.pEl[i].textContent = pct + "%";
+      this.bEl[i].style.width = (p[i] * 100).toFixed(1) + "%";
+    }
+    // phase chips (never step backwards within one run)
+    var m = this.cfg.leader === "short" ? p[0] : Math.max(p[0], p[1]);
+    var ph = m < 0.6 ? 0 : (m < 0.9 ? 1 : 2);
+    if (ph > this.phase) this.phase = ph;
+    for (i = 0; i < this.chips.length; i++) {
+      this.chips[i].classList.toggle("on", i === this.phase);
+      this.chips[i].classList.toggle("done", i < this.phase);
+    }
+    // bridge captions (panel a)
+    if (this.lbl) {
+      for (i = 0; i < 2; i++) {
+        if (p[i] > 0.65) this.setLabel(i, "費洛蒙較濃 → 更多螞蟻", false);
+        else if (p[i] < 0.35) this.setLabel(i, "費洛蒙較淡", true);
+        else this.setLabel(i, "費洛蒙相近", true);
+      }
+    }
+  };
+
+  var A = new Panel({
+    id: "a", ants: "antsA", phases: "phA", leader: "any", labels: ["aL0", "aL1"],
+    polys: [[[80, 135], [190, 70], [610, 70], [720, 135]], [[80, 135], [190, 200], [610, 200], [720, 135]]]
+  });
+  var B = new Panel({
+    id: "b", ants: "antsB", phases: "phB", leader: "short",
+    polys: [[[80, 200], [720, 200]], [[80, 200], [115, 48], [685, 48], [720, 200]]]
+  });
+  var panels = [A, B];
+
+  var clock = document.getElementById("clock");
+  function renderAll(dt) {
+    panels.forEach(function (p) { p.render(dt); });
+    clock.textContent = Math.floor(A.sim.t) + " 秒";
+  }
+  function warmUp(sec) {
+    for (var t = 0; t < sec; t += STEP) panels.forEach(function (p) { p.step(STEP); });
+    panels.forEach(function (p) { p.w = [2.5 + 13 * (1 - Math.exp(-p.sim.bridges[0].phi / 25)), 2.5 + 13 * (1 - Math.exp(-p.sim.bridges[1].phi / 25))]; });
+  }
+
+  var playBtn = document.getElementById("play");
+  function setPlaying(v) { playing = v; playBtn.textContent = v ? "暫停" : "播放"; }
+  playBtn.addEventListener("click", function () { setPlaying(!playing); });
+  document.getElementById("restart").addEventListener("click", function () {
+    panels.forEach(function (p) { p.reset(); });
+    renderAll(1);
+    setPlaying(true);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-speed]"), function (btn) {
+    btn.addEventListener("click", function () {
+      speed = Number(btn.getAttribute("data-speed"));
+      Array.prototype.forEach.call(document.querySelectorAll("[data-speed]"), function (o) {
+        o.setAttribute("aria-pressed", o === btn ? "true" : "false");
+      });
+    });
+  });
+
+  var last = null, acc = 0;
+  function frame(ts) {
+    if (last === null) last = ts;
+    var dt = Math.min(0.05, (ts - last) / 1000);
+    last = ts;
+    if (playing) {
+      acc += dt * speed;
+      var n = 0;
+      while (acc >= STEP && n < 40) {
+        panels.forEach(function (p) { p.step(STEP); });
+        acc -= STEP; n++;
+      }
+    }
+    renderAll(dt);
+    requestAnimationFrame(frame);
+  }
+
+  if (reduce) { warmUp(45); setPlaying(false); }
+  renderAll(1);
+  requestAnimationFrame(frame);
+})();
+</script>
