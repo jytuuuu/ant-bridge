@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>α β 一輪反例</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+/* Layout idea: three same-size maps side by side; only the "who to listen to" setting differs. */
+:root {
+  --bg: #f6f4f0; --panel: #ece8e1; --card: #ffffff; --ink: #2a2623; --muted: #6b625b;
+  --line: #d3ccc2; --rust: #b5472a; --teal: #0f766e; --on-accent: #ffffff;
+  --font: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Heiti TC", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #171412; --panel: #24201d; --card: #1e1a17; --ink: #efe8e0; --muted: #a99e94;
+    --line: #3b3530; --rust: #e0774f; --teal: #3fb3a8; --on-accent: #1a1411; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #171412; --panel: #24201d; --card: #1e1a17; --ink: #efe8e0; --muted: #a99e94;
+  --line: #3b3530; --rust: #e0774f; --teal: #3fb3a8; --on-accent: #1a1411; color-scheme: dark;
+}
+body {
+  margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 24px 40px;
+}
+main { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+h1 { font-size: clamp(22px, 4vw, 30px); line-height: 1.25; margin: 0; text-wrap: balance; }
+.sub { margin: 4px 0 0; color: var(--muted); }
+.bar { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; }
+button { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; min-height: 40px; padding: 6px 18px; cursor: pointer; }
+button.primary { background: var(--rust); border-color: var(--rust); color: var(--on-accent); font-weight: 700; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--rust); outline-offset: 2px; }
+.check { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.round { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>只用一邊會怎樣</h1>
+    <p class="sub">一隻示範用的螞蟻，按「下一步」，看只看距離（常識）或只看費洛蒙（經驗）會出什麼問題。</p>
+  </header>
+
+  <style>
+    .demo { background: var(--panel); border-radius: 16px; padding: 14px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+    .demo h2 { margin: 0 0 2px; font-size: 18px; }
+    .demo .side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+    .demo .lead { margin: 0; color: var(--muted); font-size: 14px; }
+    .demo .ctrl { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .demo .tabs button { min-height: 36px; }
+    .demo .stepno { color: var(--muted); font-variant-numeric: tabular-nums; margin-left: auto; }
+    .cands { background: var(--card); border-radius: 10px; padding: 10px 12px; min-height: 230px; display: flex; flex-direction: column; gap: 8px; }
+    .cands .at { font-size: 16px; font-weight: 700; }
+    .cols { display: flex; gap: 12px; align-items: flex-end; height: 150px; }
+    .col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 2px; font-variant-numeric: tabular-nums; }
+    .col .pc { font-weight: 700; font-size: 15px; }
+    .col .bar2 { width: 100%; max-width: 56px; background: var(--muted); border-radius: 4px 4px 0 0; opacity: .55; min-height: 3px; }
+    .col.pick .bar2 { background: var(--rust); opacity: 1; }
+    .col.pick .pc { color: var(--rust); }
+    .col .nm { font-weight: 700; }
+    .col .dd { font-size: 13px; color: var(--muted); }
+    .stepmsg { margin: 0; font-size: 15px; }
+    .stepmsg b { color: var(--rust); }
+    .explain { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 15px; line-height: 1.6; }
+    .explain p { margin: 0; }
+    .explain b { color: var(--rust); }
+    .stepmsg .warn { display: block; margin-top: 4px; color: var(--muted); font-size: 14px; }
+    @media (max-width: 860px) { .demo { grid-template-columns: minmax(0, 1fr); } }
+  </style>
+  <section class="demo" aria-label="一輪反例逐步示範">
+    <div class="side">
+      <h2>一輪反例：只用一邊會怎樣</h2>
+      <div class="ctrl tabs"><button id="modeD" type="button" class="primary">只看距離（α = 0）</button><button id="modeP" type="button">只看費洛蒙（β = 0）</button><button id="modeL" type="button">兩個一起（已學過）</button></div>
+      <p class="lead" id="demoLead"></p>
+      <div class="ctrl"><button id="stepNext" class="primary" type="button">下一步</button><button id="stepReset" type="button">重來</button><span class="stepno" id="stepNo"></span></div>
+      <div class="cands" id="cands" aria-live="polite"></div>
+      <p class="stepmsg" id="stepMsg"></p>
+    </div>
+    <canvas id="cd" role="img" aria-label="一隻只看距離的螞蟻逐步走過的路線"></canvas>
+    <p class="note" style="margin:0;font-size:14px;color:var(--muted)">城市顏色：橘色 ＝ 螞蟻現在在這裡；灰色 ＝ 已經走過，不能再走；綠色 ＝ 還沒去過。</p>
+    <p class="note" id="thick" style="margin:0;font-size:14px;color:var(--muted)" hidden>線的粗細和深淺 ＝ 費洛蒙的濃度：越粗、越深，費洛蒙越濃（粗細和數字成正比）。</p>
+  </section>
+
+  <style>
+    .calc { background: var(--panel); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+    .calc h2 { margin: 0; font-size: 18px; }
+    .calc .fml { background: var(--card); border-radius: 10px; padding: 12px 14px; display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; font-size: 20px; font-family: "Times New Roman", serif; }
+    .calc .frac { display: inline-flex; flex-direction: column; align-items: center; }
+    .calc .frac .num { padding: 0 8px 4px; border-bottom: 2px solid var(--ink); }
+    .calc .frac .den { padding: 4px 8px 0; }
+    .calc .legend { margin: 0; font-size: 14px; color: var(--muted); }
+    .calc .set { margin: 0; font-size: 15px; }
+    .calc .set b { color: var(--rust); }
+    .calc .tw { overflow-x: auto; }
+    .calc table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 10px; font-variant-numeric: tabular-nums; font-size: 15px; }
+    .calc th, .calc td { padding: 6px 10px; text-align: center; border-bottom: 1px solid var(--line); }
+    .calc th { background: var(--teal); color: var(--on-accent); font-weight: 700; }
+    .calc tr.pick td { color: var(--rust); font-weight: 700; }
+    .calc tr.tot td { font-weight: 700; background: var(--panel); }
+    .calc .ex { margin: 0; font-size: 15px; }
+    .calc .ex b { color: var(--rust); }
+  </style>
+  <section class="calc" aria-label="公式與計算過程">
+    <h2>公式與計算過程</h2>
+    <div class="fml"><span>p<sup>k</sup><sub>ij</sub> ＝</span><span class="frac"><span class="num">τ<sub>ij</sub><sup>α</sup> · η<sub>ij</sub><sup>β</sup></span><span class="den">Σ τ<sub>il</sub><sup>α</sup> · η<sub>il</sub><sup>β</sup></span></span></div>
+    <p class="legend">τ ＝ 費洛蒙（經驗）；η ＝ 1 ÷ 距離（常識）；分母是「所有還沒去過的城市」的分數加總。上面按「下一步」，這裡會跟著算這一步。</p>
+    <p class="set" id="calcSet"></p>
+    <div class="tw"><table>
+      <thead><tr><th>候選城市</th><th>τ（費洛蒙）</th><th>η ＝ 1 ÷ 距離</th><th>分數 τ<sup>α</sup> × η<sup>β</sup></th><th>機率 ＝ 分數 ÷ 總和</th></tr></thead>
+      <tbody id="calcBody"></tbody>
+    </table></div>
+    <p class="ex" id="calcEx"></p>
+  </section>
+
+  <div hidden>
+  <section class="bar" aria-label="控制">
+    <button id="play" type="button" class="primary">開始</button>
+    <button id="reset" type="button">重來</button>
+    <label class="check"><input id="showOpt" type="checkbox"> 顯示最短路線（虛線）</label>
+    <span class="round" id="roundTxt" aria-live="polite">第 0 / 40 輪</span>
+  </section>
+
+  <style>
+    .panels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .panel { background: var(--panel); border-radius: 16px; padding: 14px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+    .panel h2 { margin: 0; font-size: 18px; line-height: 1.3; }
+    .panel .set { margin: 0; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+    canvas { display: block; width: 100%; aspect-ratio: 1 / 1; background: var(--card); border-radius: 10px; }
+    .big { background: var(--card); border-radius: 10px; padding: 8px 12px; }
+    .big small { display: block; color: var(--muted); font-size: 13px; }
+    .big b { font-size: 26px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+    .big .tag { font-size: 14px; color: var(--muted); font-weight: 500; margin-left: 6px; }
+    .panel.good .big b { color: var(--teal); }
+    .panel.bad .big b { color: var(--rust); }
+    .why { margin: 0; font-size: 14px; color: var(--muted); }
+    @media (max-width: 860px) { .panels { grid-template-columns: minmax(0, 1fr); } }
+  </style>
+  <section class="panels" aria-label="三種設定並排">
+    <article class="panel bad" id="p0">
+      <h2>只看距離</h2>
+      <p class="set">α = 0，β = 4</p>
+      <canvas id="c0" role="img" aria-label="只看距離時，螞蟻走過的路線"></canvas>
+      <div class="big"><small>最近 10 輪平均路線長度</small><b id="v0">—</b><span class="tag" id="r0"></span></div>
+      <p class="why">每隻螞蟻都挑最近的城市，沒有費洛蒙在作用，永遠學不到更好的走法。</p>
+    </article>
+    <article class="panel bad" id="p1">
+      <h2>只看費洛蒙</h2>
+      <p class="set">α = 1，β = 0</p>
+      <canvas id="c1" role="img" aria-label="只看費洛蒙時，螞蟻走過的路線與費洛蒙濃度"></canvas>
+      <div class="big"><small>最近 10 輪平均路線長度</small><b id="v1">—</b><span class="tag" id="r1"></span></div>
+      <p class="why">一開始等於亂走，早期走出的普通路線被大家跟著走，進步很慢。</p>
+    </article>
+    <article class="panel good" id="p2">
+      <h2>兩個一起用</h2>
+      <p class="set">α = 1，β = 4</p>
+      <canvas id="c2" role="img" aria-label="兩個一起用時，螞蟻走過的路線與費洛蒙濃度"></canvas>
+      <div class="big"><small>最近 10 輪平均路線長度</small><b id="v2">—</b><span class="tag" id="r2"></span></div>
+      <p class="why">一開始靠距離不亂走，再靠費洛蒙越走越好。</p>
+    </article>
+  </section>
+
+  <style>
+    .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted); font-size: 14px; }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .sw { display: inline-block; width: 22px; height: 0; }
+    .note { margin: 0; color: var(--muted); font-size: 14px; }
+    .tblwrap { overflow-x: auto; background: var(--panel); border-radius: 12px; padding: 14px 16px; }
+    .tblwrap h2 { margin: 0 0 8px; font-size: 17px; }
+    table.edges { border-collapse: collapse; width: 100%; min-width: 520px; font-variant-numeric: tabular-nums; font-size: 15px; }
+    table.edges th, table.edges td { padding: 5px 10px; text-align: center; border-bottom: 1px solid var(--line); }
+    table.edges th { color: var(--muted); font-weight: 600; }
+    table.edges td:first-child, table.edges th:first-child { text-align: left; }
+    table.edges td.max { color: var(--teal); font-weight: 700; }
+    table.edges td.off { color: var(--muted); }
+    table.edges .star { color: var(--rust); font-weight: 700; }
+  </style>
+  <section class="tblwrap" aria-label="每條邊的距離與費洛蒙">
+    <h2>每條邊的距離與費洛蒙</h2>
+    <table class="edges">
+      <thead><tr><th>兩城市</th><th>距離</th><th>只看費洛蒙<br>費洛蒙</th><th>兩個一起<br>費洛蒙</th></tr></thead>
+      <tbody id="edgeBody"></tbody>
+    </table>
+    <p class="note" style="margin-top:8px"><span class="star">★</span> 是最短路線上的邊。費洛蒙數字是實際值乘 1000，每一輪都會更新；每欄最濃的用綠色標出。「只看距離」完全不用費洛蒙，所以不列。</p>
+  </section>
+  <style>
+    .lab { background: var(--panel); border-radius: 16px; padding: 14px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+    .lab h2 { margin: 0; font-size: 18px; }
+    .lab .side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+    .lab .slider { display: grid; grid-template-columns: 8em 1fr 2.6em; gap: 10px; align-items: center; background: var(--card); border-radius: 10px; padding: 8px 12px; }
+    .lab .slider b { font-size: 20px; min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; }
+    .lab input[type=range] { width: 100%; accent-color: var(--rust); }
+    .lab .formula { margin: 0; color: var(--muted); font-size: 15px; }
+    .lab .ctrl { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .lab .lead { margin: 0; color: var(--muted); font-size: 14px; }
+    @media (max-width: 860px) { .lab { grid-template-columns: minmax(0, 1fr); } }
+  </style>
+  <section class="lab" aria-label="自己調 α、β 的實驗區">
+    <div class="side">
+      <h2>自己調 α、β</h2>
+      <p class="lead">拉動滑桿設定 α、β，再按「開始」。每次改動都會從第 1 輪重新跑。5 個城市、5 隻螞蟻，跟上面同一組城市。</p>
+      <label class="slider"><span>α（費洛蒙）</span><input id="aSl" type="range" min="0" max="5" step="0.5" value="1"><b id="aVal">1</b></label>
+      <label class="slider"><span>β（距離）</span><input id="bSl" type="range" min="0" max="10" step="0.5" value="4"><b id="bVal">4</b></label>
+      <p class="formula" id="labFormula"></p>
+      <div class="ctrl"><button id="labPlay" class="primary" type="button">開始</button><button id="labStep" type="button">下一輪</button><button id="labReset" type="button">重來</button><span class="round" id="labRound"></span></div>
+      <div class="big"><small>最近 10 輪平均路線長度</small><b id="vL">—</b><span class="tag" id="rL"></span></div>
+    </div>
+    <canvas id="cL" role="img" aria-label="自己設定 α、β 的實驗結果"></canvas>
+  </section>
+
+  <div class="legend">
+    <span><i class="sw" style="border-top:1px solid var(--muted)"></i>這一輪 5 隻螞蟻走過的路線</span>
+    <span><i class="sw" style="border-top:4px solid var(--teal)"></i>費洛蒙（越粗越濃）</span>
+    <span><i class="sw" style="border-top:2px dashed var(--rust)"></i>最短路線</span>
+  </div>
+  <p class="note">5 個城市的最短路線長度是 <span id="optLen"></span>（單位是畫面上的相對長度）。結果每次不同，三張圖的差距才是重點。</p>
+  </div>
+</main>
+
+<script>
+(function () {
+  var PTS = [[3,44],[58,33],[55,1],[31,84],[1,12]];
+  var LET = "igjkh", N = PTS.length, M = 5, RHO = 0.3, MAXR = 40;
+  var BX = [Math.min.apply(null, PTS.map(function (p) { return p[0]; })), Math.max.apply(null, PTS.map(function (p) { return p[0]; }))], BY = [Math.min.apply(null, PTS.map(function (p) { return p[1]; })), Math.max.apply(null, PTS.map(function (p) { return p[1]; }))];
+  var CFG = [{ a: 0, b: 4 }, { a: 1, b: 0 }, { a: 1, b: 4 }];
+  var D = PTS.map(function (p) { return PTS.map(function (q) { return Math.hypot(p[0] - q[0], p[1] - q[1]); }); });
+  function tl(t) { var L = 0; for (var i = 0; i < t.length; i++) L += D[t[i]][t[(i + 1) % t.length]]; return L; }
+  function exact() {
+    var best = 1e18, bt = null, rest = [];
+    for (var i = 1; i < N; i++) rest.push(i);
+    (function perm(a, k) {
+      if (k === a.length) { var t = [0].concat(a), L = tl(t); if (L < best) { best = L; bt = t.slice(); } return; }
+      for (var i = k; i < a.length; i++) { var x = a[k]; a[k] = a[i]; a[i] = x; perm(a, k + 1); x = a[k]; a[k] = a[i]; a[i] = x; }
+    })(rest, 0);
+    return { len: best, tour: bt };
+  }
+  var OPT = exact(); document.getElementById("optLen").textContent = Math.round(OPT.len);
+  function nnLen() {
+    var v = [true].concat(Array(N - 1).fill(false)), c = 0, L = 0;
+    for (var k = 1; k < N; k++) { var b = 1e18, bj = -1; for (var j = 0; j < N; j++) if (!v[j] && D[c][j] < b) { b = D[c][j]; bj = j; } v[bj] = true; L += b; c = bj; }
+    return L + D[c][0];
+  }
+  var T0 = M / nnLen();
+  function mk(cfg) {
+    var tau = [], eta = [];
+    for (var i = 0; i < N; i++) { tau.push(Array(N).fill(T0)); eta.push(D[i].map(function (d, j) { return i === j ? 0 : 1 / d; })); }
+    return { cfg: cfg, tau: tau, eta: eta, last: [], avgs: [] };
+  }
+  function step(S) {
+    var tours = [], lens = [], sum = 0, k, j, i;
+    for (k = 0; k < M; k++) {
+      var s = Math.floor(Math.random() * N), t = [s], v = Array(N).fill(false); v[s] = true;
+      for (var st = 1; st < N; st++) {
+        var c = t[t.length - 1], w = [], tot = 0;
+        for (j = 0; j < N; j++) { var x = v[j] ? 0 : Math.pow(S.tau[c][j], S.cfg.a) * Math.pow(S.eta[c][j], S.cfg.b); w.push(x); tot += x; }
+        var r = Math.random() * tot, acc = 0, pick = -1;
+        for (j = 0; j < N; j++) if (!v[j]) { acc += w[j]; pick = j; if (acc >= r) break; }
+        v[pick] = true; t.push(pick);
+      }
+      var L = tl(t); tours.push(t); lens.push(L); sum += L;
+    }
+    for (i = 0; i < N; i++) for (j = 0; j < N; j++) S.tau[i][j] = Math.max(1e-9, S.tau[i][j] * (1 - RHO));
+    tours.forEach(function (t, k) { for (var q = 0; q < N; q++) { var a = t[q], b = t[(q + 1) % N]; S.tau[a][b] += 1 / lens[k]; S.tau[b][a] += 1 / lens[k]; } });
+    S.last = tours; S.avgs.push(sum / M);
+  }
+  var $ = function (id) { return document.getElementById(id); };
+  var runs = [], round = 0, timer = null;
+  function reset() { runs = CFG.map(mk); round = 0; pause(); draw(); }
+  function pause() { if (timer) { clearInterval(timer); timer = null; } $("play").textContent = round ? (round >= MAXR ? "已完成" : "繼續") : "開始"; }
+  function css(k) { return getComputedStyle(document.documentElement).getPropertyValue(k).trim(); }
+  function drawRun(S, cvId, vId, rId, rnd, showOpt) {
+    var col = { muted: css("--muted"), teal: css("--teal"), rust: css("--rust"), card: css("--card"), on: css("--on-accent"), font: css("--font") };
+    {
+      var cv = $(cvId), dpr = window.devicePixelRatio || 1, W = cv.clientWidth;
+      if (!W) return;
+      if (cv.width !== Math.round(W * dpr)) { cv.width = cv.height = Math.round(W * dpr); }
+      var ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, W);
+      var pad = W * 0.1, sc = (W - 2 * pad) / Math.max(BX[1] - BX[0], BY[1] - BY[0]);
+      var ox = pad + ((W - 2 * pad) - (BX[1] - BX[0]) * sc) / 2, oy = pad + ((W - 2 * pad) - (BY[1] - BY[0]) * sc) / 2;
+      var X = function (p) { return ox + (p[0] - BX[0]) * sc; }, Y = function (p) { return oy + (BY[1] - p[1]) * sc; };
+      var i, j, k;
+      ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.strokeStyle = col.muted; ctx.lineWidth = 1; ctx.globalAlpha = 0.28;
+      S.last.forEach(function (t) { ctx.beginPath(); for (i = 0; i <= N; i++) { var p = PTS[t[i % N]]; if (i === 0) ctx.moveTo(X(p), Y(p)); else ctx.lineTo(X(p), Y(p)); } ctx.stroke(); });
+      ctx.globalAlpha = 1;
+      if (S.cfg.a > 0 && rnd > 0) {
+        var mx = 0; for (i = 0; i < N; i++) for (j = i + 1; j < N; j++) mx = Math.max(mx, S.tau[i][j]);
+        ctx.strokeStyle = col.teal;
+        for (i = 0; i < N; i++) for (j = i + 1; j < N; j++) {
+          var q = S.tau[i][j] / mx; if (q < 0.15) continue;
+          ctx.globalAlpha = Math.min(0.9, 0.25 + q * 0.7); ctx.lineWidth = 1 + q * q * 7;
+          ctx.beginPath(); ctx.moveTo(X(PTS[i]), Y(PTS[i])); ctx.lineTo(X(PTS[j]), Y(PTS[j])); ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      }
+      if (showOpt) {
+        ctx.strokeStyle = col.rust; ctx.lineWidth = 2.5; ctx.setLineDash([7, 5]); ctx.beginPath();
+        for (i = 0; i <= N; i++) { var p2 = PTS[OPT.tour[i % N]]; if (i === 0) ctx.moveTo(X(p2), Y(p2)); else ctx.lineTo(X(p2), Y(p2)); }
+        ctx.stroke(); ctx.setLineDash([]);
+      }
+      var r = Math.max(11, W * 0.04);
+      ctx.font = "700 " + Math.round(r * 0.95) + "px " + col.font; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      for (i = 0; i < N; i++) {
+        ctx.beginPath(); ctx.arc(X(PTS[i]), Y(PTS[i]), r, 0, Math.PI * 2); ctx.fillStyle = col.teal; ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = col.card; ctx.stroke(); ctx.fillStyle = col.on; ctx.fillText(LET[i], X(PTS[i]), Y(PTS[i]) + 0.5);
+      }
+      var a = S.avgs.slice(-10), v = a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : null;
+      $(vId).textContent = v === null ? "—" : v.toFixed(0);
+      $(rId).textContent = v === null ? "" : "是最短的 " + (v / OPT.len).toFixed(2) + " 倍";
+    }
+  }
+  function draw() {
+    runs.forEach(function (S, idx) { drawRun(S, "c" + idx, "v" + idx, "r" + idx, round, $("showOpt").checked); });
+    drawCustom();
+    $("roundTxt").textContent = "第 " + round + " / " + MAXR + " 輪";
+    drawTable();
+  }
+  var EDGES = [];
+  (function () { for (var i = 0; i < N; i++) for (var j = i + 1; j < N; j++) EDGES.push([i, j]); EDGES.sort(function (p, q) { return D[p[0]][p[1]] - D[q[0]][q[1]]; }); })();
+  function onOpt(i, j) { for (var q = 0; q < N; q++) { var a = OPT.tour[q], b = OPT.tour[(q + 1) % N]; if ((a === i && b === j) || (a === j && b === i)) return true; } return false; }
+  function drawTable() {
+    var mx = [0, 1, 2].map(function (k) { return Math.max.apply(null, EDGES.map(function (e) { return runs[k].tau[e[0]][e[1]]; })); });
+    $("edgeBody").innerHTML = EDGES.map(function (e) {
+      var i = e[0], j = e[1], cells = "<td>" + (onOpt(i, j) ? '<span class="star">★</span> ' : "") + LET[i] + " – " + LET[j] + "</td><td>" + Math.round(D[i][j]) + "</td>";
+      [1, 2].forEach(function (k) { var t = runs[k].tau[i][j]; cells += "<td" + (round && t >= mx[k] * 0.999 ? ' class="max"' : "") + ">" + (t * 1000).toFixed(0) + "</td>"; });
+      return "<tr>" + cells + "</tr>";
+    }).join("");
+  }
+  function tick() { if (round >= MAXR) { pause(); return; } runs.forEach(step); round++; draw(); if (round >= MAXR) pause(); }
+  $("play").addEventListener("click", function () {
+    if (timer) { pause(); return; }
+    if (round >= MAXR) return;
+    timer = setInterval(tick, 160); $("play").textContent = "暫停";
+  });
+  $("reset").addEventListener("click", reset);
+  $("showOpt").addEventListener("change", draw);
+  window.addEventListener("resize", draw);
+  reset();
+  /* ===== 一輪反例：逐步示範（兩種模式） ===== */
+  var BETA_D = 1, mode = "dist", dstep = 0;
+  function greedyFrom(s) { var v = {}, t = [s]; v[s] = 1; while (t.length < N) { var c = t[t.length - 1], b = 1e18, bj = -1; for (var j = 0; j < N; j++) if (!v[j] && D[c][j] < b) { b = D[c][j]; bj = j; } v[bj] = 1; t.push(bj); } return t; }
+  var DSTART = 0, DWORST = -1;
+  for (var s0 = 0; s0 < N; s0++) { var L0 = tl(greedyFrom(s0)); if (L0 > DWORST) { DWORST = L0; DSTART = s0; } }
+  /* 費洛蒙：用各模式自己的 α、β 先實際跑 40 輪（固定亂數種子），取跑完後的費洛蒙（×1000） */
+  function learnPH(al, be, seed) {
+    var sd = seed, old = Math.random;
+    Math.random = function () { sd |= 0; sd = sd + 0x6D2B79F5 | 0; var t = Math.imul(sd ^ sd >>> 15, 1 | sd); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    var S = mk({ a: al, b: be }); for (var r = 0; r < 40; r++) step(S);
+    Math.random = old;
+    return S.tau.map(function (row) { return row.map(function (v) { return v * 1000; }); });
+  }
+  var PH_P = learnPH(1, 0, 11), PHL = learnPH(1, 1, 2);
+  var PH = PH_P, PHMX = 10;
+  function greedyByW(s, useD) { var v = {}, t = [s]; v[s] = 1; var M_ = useD ? PHL : PH_P; while (t.length < N) { var c = t[t.length - 1], b = -1, bj = -1; for (var j = 0; j < N; j++) if (!v[j]) { var w = M_[c][j] / (useD ? D[c][j] : 1); if (w > b) { b = w; bj = j; } } v[bj] = 1; t.push(bj); } return t; }
+  function mkRng(sd) { return function () { sd |= 0; sd = sd + 0x6D2B79F5 | 0; var t = Math.imul(sd ^ sd >>> 15, 1 | sd); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  var AVG_N = 100, avgCache = {};
+  function antAvg(m) {
+    if (avgCache[m]) return avgCache[m];
+    var rng = mkRng(11), tot = 0, hit = 0, k, j;
+    for (k = 0; k < AVG_N; k++) {
+      var st = Math.floor(rng() * N), t = [st], v = {}; v[st] = 1;
+      while (t.length < N) {
+        var c = t[t.length - 1], ws = [], sum = 0;
+        for (j = 0; j < N; j++) { var w = 0; if (!v[j]) w = m === "dist" ? Math.pow(1 / D[c][j], BETA_D) : (m === "pher" ? PH_P[c][j] : PHL[c][j] / D[c][j]); ws.push(w); sum += w; }
+        var r = rng() * sum, acc = 0, pk = -1; for (j = 0; j < N; j++) if (!v[j]) { acc += ws[j]; pk = j; if (acc >= r) break; }
+        v[pk] = 1; t.push(pk);
+      }
+      var L = tl(t); tot += L; if (L <= OPT.len + 1e-6) hit++;
+    }
+    return (avgCache[m] = { avg: tot / AVG_N, hit: hit });
+  }
+  function avgBlock() { var a = antAvg(mode); return '<div class="big"><small>' + AVG_N + ' 隻新的螞蟻的平均（隨機起點、照機率抽籤，各走一趟；彼此不影響，也不會再改費洛蒙）</small><b>' + Math.round(a.avg) + '</b><span class="tag">是最短的 ' + (a.avg / OPT.len).toFixed(2) + ' 倍；其中 ' + a.hit + ' 隻走到最短路線</span></div>'; }
+  function fmtT(v) { return v >= 1 ? String(Math.round(v)) : "<1"; }
+  var GT = greedyFrom(DSTART);
+  var DT = greedyFrom(DSTART);
+  function setMode(m) {
+    mode = m; dstep = 0; PH = m === "learn" ? PHL : PH_P; PHMX = Math.max.apply(null, PH.map(function (r) { return Math.max.apply(null, r); })); DT = m === "dist" ? greedyFrom(DSTART) : greedyByW(DSTART, m === "learn");
+    document.getElementById("modeD").className = m === "dist" ? "primary" : "";
+    document.getElementById("modeP").className = m === "pher" ? "primary" : ""; document.getElementById("modeL").className = m === "learn" ? "primary" : "";
+    document.getElementById("demoLead").innerHTML = m === "learn"
+      ? "一隻螞蟻從 <b>" + LET[DSTART] + "</b> 出發，α = 1、β = 1：把距離和費洛蒙兩種資訊放在一起用。"
+      : m === "dist"
+      ? "一隻螞蟻從 <b>" + LET[DSTART] + "</b> 出發，α = 0、β = 1（只看距離）。按「下一步」，看牠怎麼被「眼前最近」騙去走遠路。"
+      : "一隻螞蟻從 <b>" + LET[DSTART] + "</b> 出發，α = 1、β = 0：只看費洛蒙，不看距離。";
+    renderDemo();
+  }
+  function candInfo(cur, visited) {
+    var c = [], tot = 0, j;
+    for (j = 0; j < N; j++) if (visited.indexOf(j) < 0) { var w = mode === "dist" ? Math.pow(1 / D[cur][j], BETA_D) : (mode === "pher" ? PH[cur][j] : PH[cur][j] / D[cur][j]); c.push({ j: j, d: D[cur][j], tau: PH[cur][j], w: w }); tot += w; }
+    c.forEach(function (x) { x.p = x.w / tot; });
+    return c;
+  }
+  function drawDemo() {
+    var cv = document.getElementById("cd"), dpr = window.devicePixelRatio || 1, W = cv.clientWidth; if (!W) return;
+    var col = { muted: css("--muted"), teal: css("--teal"), rust: css("--rust"), card: css("--card"), on: css("--on-accent"), font: css("--font"), ink: css("--ink") };
+    if (cv.width !== Math.round(W * dpr)) { cv.width = cv.height = Math.round(W * dpr); }
+    var ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, W);
+    var pad = W * 0.1, sc = (W - 2 * pad) / Math.max(BX[1] - BX[0], BY[1] - BY[0]);
+    var ox = pad + ((W - 2 * pad) - (BX[1] - BX[0]) * sc) / 2, oy = pad + ((W - 2 * pad) - (BY[1] - BY[0]) * sc) / 2;
+    var X = function (p) { return ox + (p[0] - BX[0]) * sc; }, Y = function (p) { return oy + (BY[1] - p[1]) * sc; };
+    var i, j, visited = DT.slice(0, Math.min(dstep, N - 1) + 1), cur = visited[visited.length - 1], done = dstep >= N, r = W * 0.034;
+    var pher = mode !== "dist", lrn = mode === "learn";
+    var arrow = function (a, b, hs, color, lwd, dash) {
+      var x1 = X(a), y1 = Y(a), x2 = X(b), y2 = Y(b), dx = x2 - x1, dy = y2 - y1, ln = Math.hypot(dx, dy) || 1, ux = dx / ln, uy = dy / ln;
+      var sx = x1 + ux * r * 1.05, sy = y1 + uy * r * 1.05, ex = x2 - ux * r * 1.15, ey = y2 - uy * r * 1.15;
+      ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = lwd; ctx.setLineDash(dash || []);
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex - ux * hs * 0.6, ey - uy * hs * 0.6); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex - ux * hs + uy * hs * 0.5, ey - uy * hs - ux * hs * 0.5); ctx.lineTo(ex - ux * hs - uy * hs * 0.5, ey - uy * hs + ux * hs * 0.5); ctx.closePath(); ctx.fill();
+    };
+    ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.font = "600 " + Math.round(W * 0.032) + "px " + col.font; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    if (pher) {
+      ctx.strokeStyle = col.teal;
+      for (i = 0; i < N; i++) for (j = i + 1; j < N; j++) { ctx.globalAlpha = 0.35 + 0.5 * PH[i][j] / PHMX; ctx.lineWidth = Math.max(0.5, 12 * PH[i][j] / PHMX); ctx.beginPath(); ctx.moveTo(X(PTS[i]), Y(PTS[i])); ctx.lineTo(X(PTS[j]), Y(PTS[j])); ctx.stroke(); }
+      ctx.globalAlpha = 1;
+    }
+    if (done && lrn) {
+      ctx.strokeStyle = col.muted; ctx.lineWidth = 3; ctx.setLineDash([7, 5]); ctx.beginPath();
+      for (i = 0; i <= N; i++) { var pg2 = PTS[GT[i % N]]; if (i === 0) ctx.moveTo(X(pg2), Y(pg2)); else ctx.lineTo(X(pg2), Y(pg2)); }
+      ctx.stroke(); ctx.setLineDash([]);
+    } else if (done) {
+      ctx.strokeStyle = pher ? col.ink : col.teal; ctx.lineWidth = 2.5; ctx.setLineDash([7, 5]); ctx.beginPath();
+      for (i = 0; i <= N; i++) { var po = PTS[OPT.tour[i % N]]; if (i === 0) ctx.moveTo(X(po), Y(po)); else ctx.lineTo(X(po), Y(po)); }
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+    var labels = [];
+    if (!done) {
+      var cs = candInfo(cur, visited); if (!cs.length) cs = [{ j: DSTART, d: D[cur][DSTART], tau: PH[cur][DSTART] }];
+      ctx.strokeStyle = col.muted; ctx.lineWidth = 1; ctx.globalAlpha = 0.6; ctx.setLineDash([4, 4]);
+      cs.forEach(function (x) { arrow(PTS[cur], PTS[x.j], 9, col.muted, 1.3, [4, 4]); });
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+      /* 標籤放在線旁邊，不蓋住任何一條線，也避開城市與彼此 */
+      var lw = 32, lh = 20, placed = [], cityR = r * 1.5, segs = [], pn = Math.min(dstep, N - 1);
+      cs.forEach(function (x) { segs.push([X(PTS[cur]), Y(PTS[cur]), X(PTS[x.j]), Y(PTS[x.j])]); });
+      if (pher) for (i = 0; i < N; i++) for (j = i + 1; j < N; j++) if (i !== cur && j !== cur) segs.push([X(PTS[i]), Y(PTS[i]), X(PTS[j]), Y(PTS[j])]);
+      for (i = 0; i < pn; i++) segs.push([X(PTS[DT[i]]), Y(PTS[DT[i]]), X(PTS[DT[i + 1]]), Y(PTS[DT[i + 1]])]);
+      var segHit = function (sg, cx, cy) { var n = Math.max(8, Math.round(Math.hypot(sg[2] - sg[0], sg[3] - sg[1]) / 3)); for (var q = 0; q <= n; q++) { var px = sg[0] + (sg[2] - sg[0]) * q / n, py = sg[1] + (sg[3] - sg[1]) * q / n; if (Math.abs(px - cx) < lw / 2 + 3 && Math.abs(py - cy) < lh / 2 + 3) return true; } return false; };
+      var score = function (cx, cy) {
+        var k, q, sc0 = 0;
+        for (k = 0; k < N; k++) { var px = X(PTS[k]), py = Y(PTS[k]); if (Math.abs(cx - px) < lw / 2 + cityR && Math.abs(cy - py) < lh / 2 + cityR) sc0 += 5; }
+        for (q = 0; q < placed.length; q++) if (Math.abs(cx - placed[q][0]) < lw + 4 && Math.abs(cy - placed[q][1]) < lh + 4) sc0 += 5;
+        for (q = 0; q < segs.length; q++) if (segHit(segs[q], cx, cy)) sc0 += 3;
+        if (cx < lw / 2 || cx > W - lw / 2 || cy < lh / 2 || cy > W - lh / 2) sc0 += 8;
+        return sc0;
+      };
+      var segDist = function (px, py, sg) { var vx = sg[2] - sg[0], vy = sg[3] - sg[1], t = Math.max(0, Math.min(1, ((px - sg[0]) * vx + (py - sg[1]) * vy) / (vx * vx + vy * vy || 1))); return Math.hypot(px - (sg[0] + vx * t), py - (sg[1] + vy * t)); };
+      cs.forEach(function (x) {
+        var own = [X(PTS[cur]), Y(PTS[cur]), X(PTS[x.j]), Y(PTS[x.j])], best = null, bs = 1e9, bd = 1e9, gx, gy;
+        for (gx = lw / 2; gx <= W - lw / 2; gx += 6) for (gy = lh / 2; gy <= W - lh / 2; gy += 6) {
+          var d0 = segDist(gx, gy, own); if (d0 > 90) continue;
+          var sc1 = score(gx, gy); if (sc1 < bs || (sc1 === bs && d0 < bd)) { bs = sc1; bd = d0; best = [gx, gy]; }
+        }
+        if (!best) best = [(own[0] + own[2]) / 2, (own[1] + own[3]) / 2];
+        placed.push(best); labels.push({ pos: best, text: mode === "pher" ? fmtT(PH[cur][x.j]) : String(Math.round(x.d)) });
+      });
+    }
+    ctx.strokeStyle = col.rust; ctx.lineWidth = 4;
+    var pathN = Math.min(dstep, N - 1);
+    for (i = 0; i < pathN; i++) arrow(PTS[DT[i]], PTS[DT[i + 1]], 14, col.rust, 4);
+    if (done) arrow(PTS[DT[N - 1]], PTS[DT[0]], 14, col.rust, 4);
+    for (i = 0; i < N; i++) {
+      var isCur = !done && i === cur, isStart = i === DSTART;
+      ctx.beginPath(); ctx.arc(X(PTS[i]), Y(PTS[i]), isCur ? r * 1.25 : r, 0, Math.PI * 2); ctx.fillStyle = isCur ? col.rust : (!done && visited.indexOf(i) >= 0 ? col.muted : col.teal); ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = col.card; ctx.stroke(); ctx.fillStyle = col.on; ctx.fillText(LET[i], X(PTS[i]), Y(PTS[i]) + 0.5);
+      if (isStart) { ctx.fillStyle = col.ink; ctx.fillText("起點", X(PTS[i]), Y(PTS[i]) - r * 1.9); }
+    }
+    labels.forEach(function (l) { ctx.fillStyle = col.card; ctx.fillRect(l.pos[0] - 16, l.pos[1] - 10, 32, 20); ctx.strokeStyle = col.muted; ctx.lineWidth = 1; ctx.strokeRect(l.pos[0] - 16, l.pos[1] - 10, 32, 20); ctx.fillStyle = col.ink; ctx.fillText(l.text, l.pos[0], l.pos[1] + 0.5); });
+  }
+  function fmtN(v) { if (v >= 100) return String(Math.round(v)); if (v >= 10) return v.toFixed(1); if (v >= 1) return v.toFixed(2); return v.toPrecision(2); }
+  function renderCalc(done, cur, visited) {
+    var A = mode === 'dist' ? 0 : 1, B = mode === 'pher' ? 0 : 1, g = function (id) { return document.getElementById(id); };
+    g('calcSet').innerHTML = '目前這一步用的設定：<b>α ＝ ' + A + '、β ＝ ' + B + '</b>' + (A === 0 ? '（τ<sup>0</sup> ＝ 1，費洛蒙不起作用）' : '') + (B === 0 ? '（η<sup>0</sup> ＝ 1，距離不起作用）' : '');
+    g('thick').hidden = mode === 'dist';
+    var tb = g('calcBody'), ex = g('calcEx');
+    if (done) { tb.innerHTML = '<tr><td colspan=5>螞蟻走完了。按「重來」可以再看一次每一步怎麼算。</td></tr>'; ex.innerHTML = ''; return; }
+    if (dstep >= N - 1) { tb.innerHTML = '<tr><td colspan=5>只剩一個城市 <b>' + LET[DSTART] + '</b> 可以回，機率 ＝ 100%。</td></tr>'; ex.innerHTML = ''; return; }
+    var cs = candInfo(cur, visited), tot = 0, best = cs[0];
+    cs.forEach(function (x) { tot += x.w; if (x.p > best.p) best = x; });
+    var pc = function (x) { return x.p < 0.005 ? '<1%' : Math.round(x.p * 100) + '%'; };
+    tb.innerHTML = cs.map(function (x) {
+      return '<tr' + (x === best ? ' class=pick' : '') + '><td>' + LET[x.j] + '</td><td>' + (A ? fmtT(x.tau) : '—') + '</td><td>' + (B ? fmtN(1 / x.d) : '—') + '</td><td>' + fmtN(x.w) + '</td><td>' + pc(x) + '</td></tr>';
+    }).join('') + '<tr class=tot><td>總和</td><td></td><td></td><td>' + fmtN(tot) + '</td><td>100%</td></tr>';
+    ex.innerHTML = '例如 <b>' + LET[best.j] + '</b> 的機率 ＝ ' + fmtN(best.w) + ' ÷ ' + fmtN(tot) + ' ＝ <b>' + pc(best) + '</b>（表格裡的數字經過四捨五入，所以直接除會有一點誤差）。';
+  }
+  function renderDemo() {
+    var box = document.getElementById("cands"), msg = document.getElementById("stepMsg"), nxt = document.getElementById("stepNext"), pher = mode === "pher", lrn = mode === "learn";
+    var done = dstep >= N, visited = DT.slice(0, Math.min(dstep, N - 1) + 1), cur = visited[visited.length - 1];
+    var WARN = '<span class="warn">（實際是抽籤，有機會走到別條路，甚至剛好走到最短路線；這裡只示範機率最高的那種走法，平均來說會比較長。）</span>';
+    var WARN_L = '<span class="warn">（實際是抽籤，機率高仍不一定被選中；這裡只示範機率最高的走法。）</span>';
+    document.getElementById("stepNo").textContent = done ? "走完了" : "第 " + (dstep + 1) + " / " + N + " 步";
+    if (!done && dstep < N - 1) {
+      var cs = candInfo(cur, visited), best = cs.reduce(function (a, b) { return b.p > a.p ? b : a; }), near = cs.reduce(function (a, b) { return b.d < a.d ? b : a; });
+      box.innerHTML = '<div class="at">螞蟻在 ' + LET[cur] + '，還沒去過的城市：</div><div class="cols">' + cs.map(function (x) {
+        var dd = lrn ? '費洛蒙 ' + fmtT(x.tau) + '<br>距離 ' + Math.round(x.d) : (pher ? '費洛蒙 ' + fmtT(x.tau) : '距離 ' + Math.round(x.d));
+        return '<div class="col' + (x === best ? ' pick' : '') + '"><span class="pc">' + (lrn && x.p < 0.005 ? '<1' : Math.round(x.p * 100)) + '%</span><div class="bar2" style="height:' + Math.max(3, Math.round(x.p * 96)) + '%"></div><span class="nm">' + LET[x.j] + (lrn && x === near ? '・最近' : '') + '</span><span class="dd">' + dd + '</span></div>';
+      }).join("") + '</div>';
+      if (lrn) {
+        msg.innerHTML = '機率 ＝ 費洛蒙 × (1 ÷ 距離)，再除以總和。' + (best === near
+          ? '最高的 <b>' + LET[best.j] + '</b> 剛好也是最近的。'
+          : '<b>★ 這一步沒有選最近的 ' + LET[near.j] + '（距離 ' + Math.round(near.d) + '），改選 ' + LET[best.j] + '（距離 ' + Math.round(best.d) + '）</b>：因為 ' + LET[cur] + '–' + LET[best.j] + ' 的費洛蒙很濃。') + WARN_L;
+      } else msg.innerHTML = pher
+        ? '機率 ＝ 該邊的費洛蒙 ÷ 總和。費洛蒙最濃的 <b>' + LET[best.j] + '</b>（' + fmtT(best.tau) + '）機率最高。' + WARN
+        : '機率 ＝ (1 ÷ 距離) 再除以總和。最近的 <b>' + LET[best.j] + '</b>（距離 ' + Math.round(best.d) + '）機率最高。' + WARN;
+      nxt.textContent = "下一步：走到 " + LET[best.j];
+    } else if (!done) {
+      var back = D[cur][DSTART];
+      box.innerHTML = '<div class="at">螞蟻在 ' + LET[cur] + '，所有城市都走過了</div><div class="cols"><div class="col pick"><span class="pc">100%</span><div class="bar2" style="height:96%"></div><span class="nm">' + LET[DSTART] + '</span><span class="dd">距離 ' + Math.round(back) + '</span></div></div>';
+      msg.innerHTML = '只剩回到起點 <b>' + LET[DSTART] + '</b>，距離 <b>' + Math.round(back) + '</b>。';
+      nxt.textContent = "下一步：回到 " + LET[DSTART];
+    } else {
+      var L = tl(DT);
+      if (lrn) {
+        var LG = tl(GT);
+        box.innerHTML = '<div class="at">這一輪的結果</div><div class="big"><small>兩個一起用的螞蟻（橘色）</small><b style="color:var(--rust)">' + Math.round(L) + '</b><span class="tag">是最短的 ' + (L / OPT.len).toFixed(2) + ' 倍</span></div><div class="big"><small>只看距離的螞蟻（灰色虛線）</small><b style="color:var(--muted)">' + Math.round(LG) + '</b><span class="tag">是最短的 ' + (LG / OPT.len).toFixed(2) + ' 倍</span></div>' + avgBlock();
+        msg.innerHTML = '有費洛蒙帶路，牠敢不選最近的城市，最後的路線比只看距離的短。這就是「跳出貪婪的陷阱」。';
+      } else {
+        box.innerHTML = '<div class="at">這一輪的結果</div><div class="big"><small>這隻螞蟻的路線長度</small><b style="color:var(--rust)">' + Math.round(L) + '</b><span class="tag">是最短的 ' + (L / OPT.len).toFixed(2) + ' 倍</span></div><div class="big"><small>最短路線（虛線）長度</small><b style="color:var(--teal)">' + Math.round(OPT.len) + '</b></div>' + avgBlock();
+        msg.innerHTML = pher ? '沒有距離幫忙，費洛蒙學到的路線不一定是最短的，牠就一路跟著最濃的走。' : '每一步都挑眼前最近的，最後只能走一段很長的回程，整體反而比較長。';
+      }
+      nxt.textContent = "已完成";
+    }
+    nxt.disabled = done;
+    renderCalc(done, cur, visited);
+    drawDemo();
+  }
+  document.getElementById("stepNext").addEventListener("click", function () { if (dstep < N) { dstep++; renderDemo(); } });
+  document.getElementById("stepReset").addEventListener("click", function () { dstep = 0; renderDemo(); });
+  document.getElementById("modeD").addEventListener("click", function () { setMode("dist"); });
+  document.getElementById("modeP").addEventListener("click", function () { setMode("pher"); });
+  document.getElementById("modeL").addEventListener("click", function () { setMode("learn"); });
+  window.addEventListener("resize", drawDemo);
+  setMode("dist");
+
+  /* ===== 自己調 α、β ===== */
+  var LAB_MAX = 60, labS = null, labRound = 0, labTimer = null;
+  function labCfg() { return { a: parseFloat($("aSl").value), b: parseFloat($("bSl").value) }; }
+  function labReset() {
+    if (labTimer) { clearInterval(labTimer); labTimer = null; }
+    var c = labCfg(); labS = mk(c); labRound = 0;
+    $("aVal").textContent = c.a; $("bVal").textContent = c.b;
+    $("labFormula").innerHTML = "分數 ＝ τ<sup>" + c.a + "</sup> · η<sup>" + c.b + "</sup>" + (c.a === 0 ? "（不看費洛蒙）" : "") + (c.b === 0 ? "（不看距離）" : "");
+    $("labPlay").textContent = "開始"; drawCustom();
+  }
+  function labTick() { if (labRound >= LAB_MAX) { labPause(); return; } step(labS); labRound++; drawCustom(); if (labRound >= LAB_MAX) labPause(); }
+  function labPause() { if (labTimer) { clearInterval(labTimer); labTimer = null; } $("labPlay").textContent = labRound >= LAB_MAX ? "已完成" : (labRound ? "繼續" : "開始"); }
+  function drawCustom() {
+    if (!labS) return;
+    drawRun(labS, "cL", "vL", "rL", labRound, $("showOpt").checked);
+    $("labRound").textContent = "第 " + labRound + " / " + LAB_MAX + " 輪";
+  }
+  $("aSl").addEventListener("input", labReset); $("bSl").addEventListener("input", labReset);
+  $("labPlay").addEventListener("click", function () { if (labTimer) { labPause(); return; } if (labRound >= LAB_MAX) return; labTimer = setInterval(labTick, 160); $("labPlay").textContent = "暫停"; });
+  $("labStep").addEventListener("click", function () { if (labTimer) labPause(); labTick(); });
+  $("labReset").addEventListener("click", labReset);
+  labReset();
+  window.__aco = { mk: mk, step: step, D: D, N: N, dstart: function () { return DSTART; }, opt: OPT, lab: function () { return labS; }, labTick: labTick, runs: function () { return runs; }, tick: tick, opt: OPT, demoNext: function () { dstep++; renderDemo(); } };
+})();
+</script>
+</body>
+</html>
